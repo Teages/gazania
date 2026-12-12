@@ -38,11 +38,17 @@ function jsdoc(description: string | undefined, deprecationReason: string | unde
   return out
 }
 
+const HELPER_PREFIX = '__Gazania_'
+
 export function printSchema(schemaData: SchemaData, options: Pick<GenerateConfig, 'scalars' | 'url' | 'sourceHash'> = {}): string {
   const lines: string[] = []
   const push = (...strs: string[]) => lines.push(...strs)
 
   const helpers = new Set<string>()
+  const helper = (name: string): string => {
+    helpers.add(name)
+    return `${HELPER_PREFIX}${name}`
+  }
   const nameMap = new Map<string, string>()
 
   // Build name map
@@ -67,10 +73,9 @@ export function printSchema(schemaData: SchemaData, options: Pick<GenerateConfig
 
   // Scalars
   for (const [name, { input, output }] of Object.entries(schemaData.scalarTypes)) {
-    push(`type ${nameMap.get(name)} = ScalarType<'${name}', ${output}, ${input}>`)
+    push(`type ${nameMap.get(name)} = ${helper('ScalarType')}<'${name}', ${output}, ${input}>`)
   }
   if (Object.keys(schemaData.scalarTypes).length) {
-    helpers.add('ScalarType')
     push('')
   }
 
@@ -83,59 +88,47 @@ export function printSchema(schemaData: SchemaData, options: Pick<GenerateConfig
         const doc = jsdoc(v.description, v.deprecationReason, '  ')
         return [...doc, `  | '${v.name}'`]
       }),
-      `type ${nameMap.get(name)} = EnumType<'${name}', ${name}>`,
+      `type ${nameMap.get(name)} = ${helper('EnumType')}<'${name}', ${name}>`,
       '',
     )
-  }
-  if (Object.keys(schemaData.enumTypes).length) {
-    helpers.add('EnumType')
   }
 
   // Input objects
   for (const [name, { description, args }] of Object.entries(schemaData.inputObjects)) {
     push(...jsdoc(description, undefined))
     push(
-      `type ${nameMap.get(name)} = InputObjectType<'${name}', {`,
+      `type ${nameMap.get(name)} = ${helper('InputObjectType')}<'${name}', {`,
       ...args.flatMap((field) => {
         const doc = jsdoc(field.description, field.deprecationReason, '  ')
-        return [...doc, `  ${field.name}: Input<${modifierToTypeStr(field.type, nameMap)}>`]
+        return [...doc, `  ${field.name}: ${helper('Input')}<${modifierToTypeStr(field.type, nameMap)}>`]
       }),
       `}>`,
       '',
     )
   }
-  if (Object.keys(schemaData.inputObjects).length) {
-    helpers.add('InputObjectType')
-    helpers.add('Input')
-  }
 
   // Object types
   for (const [name, { description, fields }] of Object.entries(schemaData.typeObjects)) {
     push(...jsdoc(description, undefined))
-    push(`type ${nameMap.get(name)} = ObjectType<'${name}', {`)
+    push(`type ${nameMap.get(name)} = ${helper('ObjectType')}<'${name}', {`)
     for (const { name: fieldName, res, args, description: fieldDesc, deprecationReason } of fields) {
       const doc = jsdoc(fieldDesc, deprecationReason, '  ')
       if (Object.keys(args).length > 0) {
         push(
           ...doc,
-          `  ${fieldName}: Field<${modifierToTypeStr(res, nameMap)}, {`,
+          `  ${fieldName}: ${helper('Field')}<${modifierToTypeStr(res, nameMap)}, {`,
           ...Object.entries(args).map(
-            ([key, val]) => `    ${key}: Input<${modifierToTypeStr(val, nameMap)}>`,
+            ([key, val]) => `    ${key}: ${helper('Input')}<${modifierToTypeStr(val, nameMap)}>`,
           ),
           `  }>`,
         )
-        helpers.add('Input')
       }
       else {
         push(...doc)
-        push(`  ${fieldName}: Field<${modifierToTypeStr(res, nameMap)}>`)
+        push(`  ${fieldName}: ${helper('Field')}<${modifierToTypeStr(res, nameMap)}>`)
       }
-      helpers.add('Field')
     }
     push(`}>`, '')
-  }
-  if (Object.keys(schemaData.typeObjects).length) {
-    helpers.add('ObjectType')
   }
 
   // Interface types
@@ -160,20 +153,16 @@ export function printSchema(schemaData: SchemaData, options: Pick<GenerateConfig
 
     push(
       ...jsdoc(description, undefined),
-      `type ${nameMap.get(name)} = InterfaceType<'${name}', {`,
+      `type ${nameMap.get(name)} = ${helper('InterfaceType')}<'${name}', {`,
       ...fields.flatMap(({ name: fn, res, description: fieldDesc, deprecationReason }) => [
         ...jsdoc(fieldDesc, deprecationReason, '  '),
-        `  ${fn}: Field<${modifierToTypeStr(res, nameMap)}>`,
+        `  ${fn}: ${helper('Field')}<${modifierToTypeStr(res, nameMap)}>`,
       ]),
       `}, {`,
       ...Array.from(entities).map(k => `  ${k}: ${nameMap.get(k)}`),
       `}>`,
       '',
     )
-  }
-  if (Object.keys(schemaData.interfaceObjects).length) {
-    helpers.add('InterfaceType')
-    helpers.add('Field')
   }
 
   // Union types
@@ -201,20 +190,17 @@ export function printSchema(schemaData: SchemaData, options: Pick<GenerateConfig
 
     push(
       ...jsdoc(description, undefined),
-      `type ${nameMap.get(name)} = UnionType<'${name}', {`,
+      `type ${nameMap.get(name)} = ${helper('UnionType')}<'${name}', {`,
       ...Array.from(entities).map(k => `  ${k}: ${nameMap.get(k)}`),
       `}>`,
       '',
     )
   }
-  if (Object.keys(schemaData.unions).length) {
-    helpers.add('UnionType')
-  }
 
   // Schema declaration
   if (options.sourceHash) {
     push(
-      `export type Schema = DefineSchema<{`,
+      `export type Schema = ${helper('DefineSchema')}<{`,
       ...Array.from(nameMap.entries()).map(([n, tn]) => `  ${n}: ${tn}`),
       `}, '${options.sourceHash}'>`,
       '',
@@ -222,13 +208,12 @@ export function printSchema(schemaData: SchemaData, options: Pick<GenerateConfig
   }
   else {
     push(
-      `export type Schema = DefineSchema<{`,
+      `export type Schema = ${helper('DefineSchema')}<{`,
       ...Array.from(nameMap.entries()).map(([n, tn]) => `  ${n}: ${tn}`),
       `}>`,
       '',
     )
   }
-  helpers.add('DefineSchema')
 
   // Module augmentation for URL sources
   if (options.url) {
@@ -244,7 +229,7 @@ export function printSchema(schemaData: SchemaData, options: Pick<GenerateConfig
 
   // Prepend imports
   lines.unshift(
-    `import type { ${[...helpers].sort().join(', ')} } from 'gazania'`,
+    `import type { ${[...helpers].sort().map(h => `${h} as ${HELPER_PREFIX}${h}`).join(', ')} } from 'gazania'`,
     '',
   )
 
@@ -321,7 +306,7 @@ if (import.meta.vitest) {
     it('generates DefineSchema export', () => {
       const data = parseSchema(SIMPLE_SDL)
       const code = printSchema(data)
-      expect(code).toContain('export type Schema = DefineSchema<{')
+      expect(code).toContain('export type Schema = __Gazania_DefineSchema<{')
     })
 
     it('generates enum union types', () => {
@@ -330,6 +315,22 @@ if (import.meta.vitest) {
       expect(code).toContain(`export type MediaType =`)
       expect(code).toContain(`| 'ANIME'`)
       expect(code).toContain(`| 'MANGA'`)
+    })
+
+    it('aliases imported helpers so enum names like Field do not collide', () => {
+      const sdl = `
+        enum Field { A }
+        enum Input { B }
+        enum DefineSchema { C }
+        type Query { field(input: Input): Field, schema: DefineSchema }
+      `
+      const data = parseSchema(sdl)
+      const code = printSchema(data)
+      expect(code).toContain('DefineSchema as __Gazania_DefineSchema')
+      expect(code).toContain('Field as __Gazania_Field')
+      expect(code).toContain('Input as __Gazania_Input')
+      expect(code).toContain('export type Field =')
+      expect(code).toContain(`type Enum_Field = __Gazania_EnumType<'Field', Field>`)
     })
 
     it('imports from gazania', () => {
@@ -356,7 +357,7 @@ if (import.meta.vitest) {
       const { parseSchema } = await import('./parse')
       const data = parseSchema(SIMPLE_SDL)
       const code = printSchema(data, { sourceHash: 'sha256:abc123' })
-      expect(code).toContain(`DefineSchema<{`)
+      expect(code).toContain(`__Gazania_DefineSchema<{`)
       expect(code).toContain(`}, 'sha256:abc123'>`)
     })
 
@@ -365,7 +366,7 @@ if (import.meta.vitest) {
       const data = parseSchema(SIMPLE_SDL)
       const code = printSchema(data)
       expect(code).not.toContain(`, 'sha256:`)
-      expect(code).toMatch(/DefineSchema<\{[^>]*\}>/)
+      expect(code).toMatch(/__Gazania_DefineSchema<\{[^>]*\}>/)
     })
   })
 }
