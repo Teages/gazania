@@ -2,17 +2,33 @@ import type {
   ConstDirectiveNode,
   DocumentNode,
   EnumTypeDefinitionNode,
+  EnumTypeExtensionNode,
+  EnumValueDefinitionNode,
   FieldDefinitionNode,
   InputObjectTypeDefinitionNode,
+  InputObjectTypeExtensionNode,
+  InputValueDefinitionNode,
   InterfaceTypeDefinitionNode,
+  InterfaceTypeExtensionNode,
   NameNode,
   ObjectTypeDefinitionNode,
+  ObjectTypeExtensionNode,
   ScalarTypeDefinitionNode,
+  ScalarTypeExtensionNode,
   StringValueNode,
   UnionTypeDefinitionNode,
+  UnionTypeExtensionNode,
 } from 'graphql'
 import type { GenerateConfig } from './schema'
 import { Kind, parse, print } from 'graphql'
+
+type TypeExtensionNode
+  = | EnumTypeExtensionNode
+    | InputObjectTypeExtensionNode
+    | InterfaceTypeExtensionNode
+    | ObjectTypeExtensionNode
+    | ScalarTypeExtensionNode
+    | UnionTypeExtensionNode
 
 interface ScalarTypeData {
   name: string
@@ -90,6 +106,8 @@ export class SchemaData {
       throw new Error('Invalid schema: expected DocumentNode')
     }
 
+    const extensions: TypeExtensionNode[] = []
+
     for (const def of schema.definitions) {
       switch (def.kind) {
         case Kind.ENUM_TYPE_DEFINITION: {
@@ -140,6 +158,15 @@ export class SchemaData {
           this.unions[node.name] = node
           break
         }
+        case Kind.ENUM_TYPE_EXTENSION:
+        case Kind.SCALAR_TYPE_EXTENSION:
+        case Kind.INPUT_OBJECT_TYPE_EXTENSION:
+        case Kind.INTERFACE_TYPE_EXTENSION:
+        case Kind.OBJECT_TYPE_EXTENSION:
+        case Kind.UNION_TYPE_EXTENSION: {
+          extensions.push(def)
+          break
+        }
         default:
           break
       }
@@ -167,18 +194,126 @@ export class SchemaData {
         }
       }
     }
+
+    // Second pass: apply type extensions onto their base definitions.
+    for (const ext of extensions) {
+      this.applyTypeExtension(ext)
+    }
   }
+
+  private applyTypeExtension(ext: TypeExtensionNode): void {
+    const name = parseName(ext.name)
+    switch (ext.kind) {
+      case Kind.OBJECT_TYPE_EXTENSION: {
+        const target = this.typeObjects[name]
+        if (!target) {
+          throw new Error(`Cannot extend object type "${name}": base definition does not exist`)
+        }
+        mergeFields(target.fields, ext.fields, `object type "${name}"`)
+        mergeUniqueNames(target.impl, ext.interfaces?.map(i => parseName(i.name)))
+        break
+      }
+      case Kind.INTERFACE_TYPE_EXTENSION: {
+        const target = this.interfaceObjects[name]
+        if (!target) {
+          throw new Error(`Cannot extend interface type "${name}": base definition does not exist`)
+        }
+        mergeFields(target.fields, ext.fields, `interface type "${name}"`)
+        mergeUniqueNames(target.impl, ext.interfaces?.map(i => parseName(i.name)))
+        break
+      }
+      case Kind.UNION_TYPE_EXTENSION: {
+        const target = this.unions[name]
+        if (!target) {
+          throw new Error(`Cannot extend union type "${name}": base definition does not exist`)
+        }
+        mergeUniqueNames(target.types, ext.types?.map(t => parseName(t.name)))
+        break
+      }
+      case Kind.ENUM_TYPE_EXTENSION: {
+        const target = this.enumTypes[name]
+        if (!target) {
+          throw new Error(`Cannot extend enum type "${name}": base definition does not exist`)
+        }
+        const existing = new Set(target.values.map(v => v.name))
+        for (const value of parseEnumValues(ext.values)) {
+          if (existing.has(value.name)) {
+            throw new Error(`Duplicate enum value "${value.name}" in extension of enum type "${name}"`)
+          }
+          existing.add(value.name)
+          target.values.push(value)
+        }
+        break
+      }
+      case Kind.INPUT_OBJECT_TYPE_EXTENSION: {
+        const target = this.inputObjects[name]
+        if (!target) {
+          throw new Error(`Cannot extend input object type "${name}": base definition does not exist`)
+        }
+        const existing = new Set(target.args.map(a => a.name))
+        for (const field of parseInputFields(ext.fields)) {
+          if (existing.has(field.name)) {
+            throw new Error(`Duplicate input field "${field.name}" in extension of input object type "${name}"`)
+          }
+          existing.add(field.name)
+          target.args.push(field)
+        }
+        break
+      }
+      case Kind.SCALAR_TYPE_EXTENSION: {
+        const target = this.scalarTypes[name]
+        if (!target) {
+          throw new Error(`Cannot extend scalar type "${name}": base definition does not exist`)
+        }
+        break
+      }
+    }
+  }
+}
+
+function mergeFields(
+  target: FieldData[],
+  fields: readonly FieldDefinitionNode[] | undefined,
+  ownerLabel: string,
+): void {
+  if (!fields?.length) {
+    return
+  }
+  const existing = new Set(target.map(f => f.name))
+  for (const field of fields) {
+    const parsed = parseFieldNode(field)
+    if (existing.has(parsed.name)) {
+      throw new Error(`Duplicate field "${parsed.name}" in extension of ${ownerLabel}`)
+    }
+    existing.add(parsed.name)
+    target.push(parsed)
+  }
+}
+
+function mergeUniqueNames(target: string[], incoming: readonly string[] | undefined): void {
+  if (!incoming?.length) {
+    return
+  }
+  for (const name of incoming) {
+    if (!target.includes(name)) {
+      target.push(name)
+    }
+  }
+}
+
+function parseEnumValues(values: readonly EnumValueDefinitionNode[] | undefined): EnumValueData[] {
+  return values?.map(v => ({
+    name: parseName(v.name),
+    description: getDescription(v.description),
+    deprecationReason: getDeprecationReason(v.directives),
+  })) ?? []
 }
 
 function parseEnumNode(def: EnumTypeDefinitionNode): EnumTypeData {
   return {
     name: parseName(def.name),
     description: getDescription(def.description),
-    values: def.values?.map(v => ({
-      name: parseName(v.name),
-      description: getDescription(v.description),
-      deprecationReason: getDeprecationReason(v.directives),
-    })) ?? [],
+    values: parseEnumValues(def.values),
   }
 }
 
@@ -202,10 +337,9 @@ function parseScalarNode(
   }
 }
 
-function parseInputObjectNode(def: InputObjectTypeDefinitionNode): InputObjectData {
-  const name = parseName(def.name)
+function parseInputFields(fields: readonly InputValueDefinitionNode[] | undefined): InputFieldData[] {
   const args: InputFieldData[] = []
-  for (const field of def.fields ?? []) {
+  for (const field of fields ?? []) {
     args.push({
       name: parseName(field.name),
       type: print(field.type),
@@ -213,10 +347,14 @@ function parseInputObjectNode(def: InputObjectTypeDefinitionNode): InputObjectDa
       deprecationReason: getDeprecationReason(field.directives),
     })
   }
+  return args
+}
+
+function parseInputObjectNode(def: InputObjectTypeDefinitionNode): InputObjectData {
   return {
-    name,
+    name: parseName(def.name),
     description: getDescription(def.description),
-    args,
+    args: parseInputFields(def.fields),
   }
 }
 
@@ -453,6 +591,78 @@ if (import.meta.vitest) {
 
     it('throws on invalid SDL', () => {
       expect(() => parseSchema('not valid graphql !!!')).toThrow()
+    })
+
+    it('merges all GraphQL type extensions into their base definitions', () => {
+      const sdl = `
+        interface Node { id: ID! }
+        extend interface Node { updatedAt: String }
+
+        type Query { find(input: FindInput!): [Entity!]! }
+        extend type Query { version: Int! }
+
+        type Entity implements Node { id: ID! }
+        extend type Entity implements Node & Timestamped
+        extend type Entity { label: String }
+
+        interface Timestamped { updatedAt: String! }
+
+        union Result = Entity
+        extend union Result = Extra
+        type Extra { name: String! }
+
+        enum Status { ACTIVE }
+        extend enum Status { INACTIVE }
+
+        input FindInput { id: ID }
+        extend input FindInput { email: String }
+
+        scalar CustomDate
+        extend scalar CustomDate @deprecated
+        extend scalar ID @deprecated
+      `
+      const data = parseSchema(sdl)
+      expect(data.typeObjects.Query!.fields.map(f => f.name)).toEqual(['find', 'version'])
+      expect(data.typeObjects.Entity!.fields.map(f => f.name)).toEqual(['id', 'label'])
+      expect(data.typeObjects.Entity!.impl).toEqual(['Node', 'Timestamped'])
+      expect(data.interfaceObjects.Node!.fields.map(f => f.name)).toEqual(['id', 'updatedAt'])
+      expect(data.unions.Result!.types).toEqual(['Entity', 'Extra'])
+      expect(data.enumTypes.Status!.values.map(v => v.name)).toEqual(['ACTIVE', 'INACTIVE'])
+      expect(data.inputObjects.FindInput!.args.map(a => a.name)).toEqual(['id', 'email'])
+      expect(data.scalarTypes.CustomDate).toBeDefined()
+    })
+
+    it('merges extensions declared before their base definitions', () => {
+      const sdl = `
+        extend type Query { later: Int }
+        type Query { first: String }
+      `
+      const data = parseSchema(sdl)
+      expect(data.typeObjects.Query!.fields.map(f => f.name)).toEqual(['first', 'later'])
+    })
+
+    it('throws when extending a type whose base definition does not exist', () => {
+      expect(() => parseSchema('type Query { ok: Boolean }\nextend type Ghost { x: String }'))
+        .toThrow('Cannot extend object type "Ghost"')
+      expect(() => parseSchema('type Query { ok: Boolean }\nextend interface Ghost { x: String }'))
+        .toThrow('Cannot extend interface type "Ghost"')
+      expect(() => parseSchema('type Query { ok: Boolean }\nextend union Ghost = Query'))
+        .toThrow('Cannot extend union type "Ghost"')
+      expect(() => parseSchema('type Query { ok: Boolean }\nextend enum Ghost { A }'))
+        .toThrow('Cannot extend enum type "Ghost"')
+      expect(() => parseSchema('type Query { ok: Boolean }\nextend input Ghost { a: String }'))
+        .toThrow('Cannot extend input object type "Ghost"')
+      expect(() => parseSchema('type Query { ok: Boolean }\nextend scalar Ghost @deprecated'))
+        .toThrow('Cannot extend scalar type "Ghost"')
+    })
+
+    it('throws on duplicate fields or values introduced by extensions', () => {
+      expect(() => parseSchema('type Query { a: String }\nextend type Query { a: Int }'))
+        .toThrow('Duplicate field "a"')
+      expect(() => parseSchema('enum Status { A }\nextend enum Status { A }\ntype Query { s: Status }'))
+        .toThrow('Duplicate enum value "A"')
+      expect(() => parseSchema('input Filter { a: String }\nextend input Filter { a: Int }\ntype Query { ok: Boolean }'))
+        .toThrow('Duplicate input field "a"')
     })
   })
 }

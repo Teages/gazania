@@ -133,5 +133,40 @@ if (import.meta.vitest) {
       expect(code).toContain('/** Currently active */')
       expect(code).toContain('@deprecated Use ACTIVE only')
     })
+
+    it('emits merged fields, interfaces, union members, enum values, and input fields from type extensions', () => {
+      const sdl = `
+        interface Node { id: ID! }
+        extend interface Node { updatedAt: String }
+
+        type Query { find(input: FindInput!): [Entity!]! }
+        extend type Query { version: Int! }
+
+        type Entity implements Node { id: ID! }
+        extend type Entity implements Node & Timestamped
+        extend type Entity { label: String }
+
+        interface Timestamped { updatedAt: String! }
+
+        union Result = Entity
+        extend union Result = Extra
+        type Extra { name: String! }
+
+        enum Status { ACTIVE }
+        extend enum Status { INACTIVE }
+
+        input FindInput { id: ID }
+        extend input FindInput { email: String }
+      `
+      const code = generate({ source: sdl })
+      expect(code).toContain('version: __Gazania_Field<Scalar_Int>')
+      expect(code).toContain('label: __Gazania_Field<Scalar_String | null>')
+      expect(code).toContain('updatedAt: __Gazania_Field<Scalar_String | null>')
+      expect(code).toContain('email: __Gazania_Input<Scalar_String | null>')
+      expect(code).toContain(`| 'INACTIVE'`)
+      expect(code).toContain('Extra: Type_Extra')
+      // Both Node and Timestamped interfaces should list Entity in their entity map
+      expect(code).toMatch(/type Interface_Timestamped = __Gazania_InterfaceType<'Timestamped',[\s\S]*?Entity: Type_Entity/)
+    })
   })
 }
