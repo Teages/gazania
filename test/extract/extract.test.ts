@@ -148,6 +148,17 @@ const TypedQuery = gazania.query('TypedQuery').select($ => $.select(['id']))`,
     expect(manifest.operations).toHaveProperty('TypedQuery')
   })
 
+  it('extracts a query from a .js file containing JSX', async () => {
+    const files = {
+      [`${baseDir}/tsconfig.json`]: makeTSConfig(),
+      [`${baseDir}/src/query.js`]: `import { gazania } from 'gazania'
+export const App = () => <div />
+const doc = gazania.query('JsxInJsQuery').select($ => $.select(['id']))`,
+    }
+    const { manifest } = await extractFrom(files, baseDir)
+    expect(manifest.operations).toHaveProperty('JsxInJsQuery')
+  })
+
   it('extracts a query from a .tsx file with JSX and TypeScript types', async () => {
     const files = {
       [`${baseDir}/tsconfig.json`]: makeTSConfig(),

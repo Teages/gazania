@@ -267,6 +267,7 @@ export function createContentMapperServer(options: ContentMapperServerOptions): 
   options.input.on('data', onData)
   options.input.on('end', onEnd)
   options.input.on('close', onEnd)
+  options.output.on('error', reportError)
   if (typeof (options.input as { resume?: () => void }).resume === 'function') {
     ;(options.input as { resume: () => void }).resume()
   }
@@ -281,6 +282,7 @@ export function createContentMapperServer(options: ContentMapperServerOptions): 
       options.input.off?.('data', onData)
       options.input.off?.('end', onEnd)
       options.input.off?.('close', onEnd)
+      options.output.off?.('error', reportError)
     },
   }
 }

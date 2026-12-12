@@ -8,7 +8,7 @@
  * limits, extension filtering, and symlink-safe visit deduplication exactly
  * like the compiler does for tsconfig file resolution.
  */
-import { combineAbsolute, getRegularExpressionsForWildcards, normalizePath } from './match-patterns'
+import { combineAbsolute, getRegularExpressionsForWildcards, getRootPrefix, normalizePath } from './match-patterns'
 
 /** Directory listing shape consumed during the walk. */
 export interface FileSystemEntries {
@@ -54,19 +54,38 @@ function hasExtension(absolute: string): boolean {
   return dot > 0
 }
 
+function joinChildPath(dir: string, child: string): string {
+  return dir.endsWith('/') ? `${dir}${child}` : `${dir}/${child}`
+}
+
 /** The non-wildcard prefix of an include spec; walking starts there. */
 function getIncludeBasePath(absolute: string): string {
+  const root = getRootPrefix(absolute)
   for (let i = 0; i < absolute.length; i++) {
     if (wildcardCharCodes.includes(absolute.charCodeAt(i))) {
-      return absolute.substring(0, absolute.lastIndexOf('/', i))
+      const cut = absolute.lastIndexOf('/', i)
+      if (cut < root.length) {
+        return root
+      }
+      return absolute.substring(0, cut)
     }
   }
-  return hasExtension(absolute) ? absolute.slice(0, absolute.lastIndexOf('/')) : absolute
+  if (hasExtension(absolute)) {
+    const cut = absolute.lastIndexOf('/')
+    return cut < root.length ? root : absolute.slice(0, cut)
+  }
+  return absolute
 }
 
 function containsPath(parent: string, child: string, caseSensitive: boolean): boolean {
   const fold = (p: string) => (caseSensitive ? p : p.toLowerCase())
-  return fold(child) === fold(parent) || fold(child).startsWith(`${fold(parent)}/`)
+  const foldedParent = fold(parent)
+  const foldedChild = fold(child)
+  if (foldedChild === foldedParent) {
+    return true
+  }
+  const prefix = foldedParent.endsWith('/') ? foldedParent : `${foldedParent}/`
+  return foldedChild.startsWith(prefix)
 }
 
 function getBasePaths(path: string, includes: readonly string[] | undefined, caseSensitive: boolean): string[] {
@@ -119,12 +138,16 @@ export function matchFiles(options: MatchFilesOptions): string[] {
   const caseSensitive = options.caseSensitive ?? true
   const path = normalizePath(options.path)
   const currentDirectory = normalizePath(options.currentDirectory)
-  const scanRoot = path.startsWith('/') ? path : normalizePath(`${currentDirectory}/${path}`)
+  const scanRoot = combineAbsolute(currentDirectory, path)
   const extensions = options.extensions && options.extensions.length > 0 ? options.extensions : undefined
 
   const patternBase = scanRoot
+  const hasExplicitIncludes = Boolean(options.includes && options.includes.some(spec => !!spec))
   const includeFilePatterns = (getRegularExpressionsForWildcards(options.includes, patternBase, 'files') ?? [])
     .map(pattern => new RegExp(`^${pattern}$`, caseSensitive ? '' : 'i'))
+  if (hasExplicitIncludes && includeFilePatterns.length === 0) {
+    return []
+  }
   const includeDirectoryRegex = directoryRegex(
     getRegularExpressionsForWildcards(options.includes, patternBase, 'directories'),
     '$',
@@ -149,8 +172,8 @@ export function matchFiles(options: MatchFilesOptions): string[] {
     visited.add(canonical)
     const { files, directories } = getEntries(dir)
     for (const current of [...files].sort(compareStrings)) {
-      const name = `${dir}/${current}`
-      const absoluteName = `${absoluteDir}/${current}`
+      const name = joinChildPath(dir, current)
+      const absoluteName = joinChildPath(absoluteDir, current)
       if (extensions && !fileExtensionIsOneOf(name, extensions)) {
         continue
       }
@@ -172,8 +195,8 @@ export function matchFiles(options: MatchFilesOptions): string[] {
       }
     }
     for (const current of [...directories].sort(compareStrings)) {
-      const name = `${dir}/${current}`
-      const absoluteName = `${absoluteDir}/${current}`
+      const name = joinChildPath(dir, current)
+      const absoluteName = joinChildPath(absoluteDir, current)
       if (includeDirectoryRegex && !includeDirectoryRegex.test(absoluteName)) {
         continue
       }

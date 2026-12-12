@@ -65,6 +65,15 @@ describe('transformSchema', () => {
     expect(text).toContain(`type Scalar_Date = ScalarType<'Date', string, string>`)
   })
 
+  it('preserves explicit overrides for built-in scalars such as ID', () => {
+    const { text, diagnostics } = transformSchema('scalar ID\ntype Query { id: ID }\n', {
+      scalars: { ID: 'number' },
+    })
+
+    expect(diagnostics).toEqual([])
+    expect(text).toContain(`type Scalar_ID = ScalarType<'ID', number, number>`)
+  })
+
   it('reports a syntax error at its offset in the file', () => {
     const sdl = 'type Query {\n  hello: String\n'
     const { text, diagnostics } = transformSchema(sdl)

@@ -13,8 +13,10 @@ import type { ExtractSystem } from '../extract/compiler/types'
  * ```
  */
 import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { resolve } from 'node:path'
 import process from 'node:process'
 import { matchFiles } from './match-files'
+import { isRootedPath, normalizePath } from './match-patterns'
 
 /**
  * Synchronous Node.js filesystem implementing the `ExtractFS` contract
@@ -58,12 +60,19 @@ export const nodeFileSystem: ExtractSystem = {
           const directories: string[] = []
           for (const entry of readdirSync(dir, { withFileTypes: true })) {
             // Symlinks are classified through the target, like ts.sys does.
+            // Skip broken/inaccessible symlinks without discarding sibling entries.
             let isFile = entry.isFile()
             let isDirectory = entry.isDirectory()
             if (entry.isSymbolicLink()) {
-              const target = statSync(`${dir}/${entry.name}`)
-              isFile = target.isFile()
-              isDirectory = target.isDirectory()
+              try {
+                const targetPath = dir.endsWith('/') ? `${dir}${entry.name}` : `${dir}/${entry.name}`
+                const target = statSync(targetPath)
+                isFile = target.isFile()
+                isDirectory = target.isDirectory()
+              }
+              catch {
+                continue
+              }
             }
             if (isFile) {
               files.push(entry.name)
@@ -94,13 +103,8 @@ export const nodeFileSystem: ExtractSystem = {
       },
     })
   },
-  resolvePath: (path) => {
-    if (path.startsWith('/')) {
-      return path
-    }
-    return `${process.cwd()}/${path}`
-  },
-  getCurrentDirectory: () => process.cwd(),
+  resolvePath: path => (isRootedPath(path) ? normalizePath(path) : normalizePath(resolve(process.cwd(), path))),
+  getCurrentDirectory: () => normalizePath(process.cwd()),
   directoryExists: (path) => {
     try {
       return statSync(path).isDirectory()
@@ -113,7 +117,7 @@ export const nodeFileSystem: ExtractSystem = {
     try {
       return readdirSync(path, { withFileTypes: true })
         .filter(entry => entry.isDirectory())
-        .map(entry => `${path}/${entry.name}`)
+        .map(entry => (path.endsWith('/') ? `${path}${entry.name}` : `${path}/${entry.name}`))
     }
     catch (e) {
       if (e instanceof Error) {

@@ -52,9 +52,9 @@ export type ExtractType = object
 export type ExtractSymbol = object
 
 /**
- * Minimal node view over the native compiler's AST. Structure is reached
- * through `kind` + `forEachChild` only — native program nodes are lazy views
- * without materialized per-kind properties.
+ * Minimal node view over the native compiler's AST. Structure is primarily
+ * reached through `kind` + `forEachChild`, with optional `name`/`initializer`
+ * getters for variable declarations.
  */
 export interface ExtractNode {
   readonly kind: number
@@ -62,6 +62,8 @@ export interface ExtractNode {
   readonly fileName?: string
   readonly pos?: number
   readonly end?: number
+  readonly name?: ExtractNode
+  readonly initializer?: ExtractNode
   getStart?: (sourceFile?: unknown) => number
   forEachChild: (cb: (node: ExtractNode) => void, cbArray?: (nodes: readonly ExtractNode[]) => void) => void
 }

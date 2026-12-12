@@ -9,6 +9,8 @@ export interface ParsedBlock {
   code: string
   ast: Program
   nodeMap?: EstreeNodeMap
+  /** Whether this block was produced from a content-mapper virtual module. */
+  isMapped?: boolean
   /**
    * Mapper-produced block: `code` is the program's virtual text and offsets
    * into it must be remapped through this to the original file for manifest
@@ -78,8 +80,12 @@ export function parseFile(filePath: string, options?: ParseFileOptions, host?: E
       code,
       ast,
       nodeMap,
-      ...(spanMapper && mappedSource !== undefined
-        ? { spanMapper, originalCode: rawCode }
+      ...(mappedSource !== undefined
+        ? {
+            isMapped: true,
+            originalCode: rawCode,
+            ...(spanMapper ? { spanMapper } : {}),
+          }
         : {}),
     }]
   }
@@ -100,9 +106,9 @@ export function findFiles(
   extraExtensions?: readonly string[],
 ): string[] {
   const extensions = pattern !== undefined
-    ? parseExtensions(pattern)
+    ? parseExtensions(pattern, extraExtensions)
     : new Set([...DEFAULT_EXTENSIONS, ...(extraExtensions ?? [])])
-  return host.readDirectory(dir, Array.from(extensions), ['node_modules', '.git'], [] as readonly string[])
+  return host.readDirectory(dir, Array.from(extensions), ['**/node_modules/**', '**/.git/**'], [] as readonly string[])
 }
 
 export function staticOffsetToLine(code: string, offset: number): number {
@@ -117,10 +123,10 @@ export function offsetToLineColumn(code: string, offset: number): { line: number
   return { line, column, offset }
 }
 
-function parseExtensions(pattern: string): Set<string> {
+function parseExtensions(pattern: string, extraExtensions?: readonly string[]): Set<string> {
   const match = /\.\{([^}]+)\}$/.exec(pattern) || /\.(\w+)$/.exec(pattern)
   if (!match) {
-    return new Set(DEFAULT_EXTENSIONS)
+    return new Set([...DEFAULT_EXTENSIONS, ...(extraExtensions ?? [])])
   }
   const exts = match[1]!.split(',').map(e => `.${e.trim()}`)
   return new Set(exts)

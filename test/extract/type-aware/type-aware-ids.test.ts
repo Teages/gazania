@@ -56,6 +56,14 @@ describe('collectBuilderNamesByType', () => {
     expect(result.builderNames).toContain('g')
   })
 
+  it('detects builder initializer even when variable has an explicit type annotation', () => {
+    const result = collectFromCode(
+      '/vfs/type-aware',
+      `import { gazania } from 'gazania'\nconst client: { query: typeof gazania.query } = gazania\n`,
+    )
+    expect(result.builderNames).toContain('client')
+  })
+
   it('detects namespace import', () => {
     const result = collectFromCode('/vfs/type-aware', `import * as ns from 'gazania'\n`)
     expect(result.namespace).toBe('ns')

@@ -11,8 +11,8 @@ function hasGazaniaMarker(
  * Walk a TS SourceFile and collect identifier names whose type carries
  * the ~isGazania marker. Uses the TypeChecker — no string matching.
  * Node kinds come from the active driver's SyntaxKind; structure is read
- * through traversal only (native program nodes carry no per-kind
- * properties).
+ * primarily through traversal, with direct `name`/`initializer` access on
+ * variable declarations when exposed by the node view.
  */
 export function collectBuilderNamesByType(
   syntax: ExtractSyntaxKinds,
@@ -106,18 +106,21 @@ export function collectBuilderNamesByType(
   }
 
   function detectVariableDeclaration(node: ExtractNode): void {
-    // Children are [name, initializer?] — destructuring names have no text
-    // and are skipped.
-    let nameNode: ExtractNode | undefined
-    let initializer: ExtractNode | undefined
-    node.forEachChild((child) => {
-      if (!nameNode) {
-        nameNode = child
-      }
-      else if (!initializer) {
-        initializer = child
-      }
-    })
+    // Prefer direct `name` / `initializer` properties so explicit type
+    // annotations (`const client: CustomType = gazania`) do not shadow the
+    // initializer during child traversal.
+    let nameNode: ExtractNode | undefined = node.name
+    let initializer: ExtractNode | undefined = node.initializer
+    if (nameNode === undefined) {
+      node.forEachChild((child) => {
+        if (!nameNode) {
+          nameNode = child
+        }
+        else if (!initializer) {
+          initializer = child
+        }
+      })
+    }
     const name = nameNode?.text
     if (nameNode === undefined || name === undefined) {
       return

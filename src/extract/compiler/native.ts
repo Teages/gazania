@@ -68,17 +68,19 @@ function normalizePath(path: string): string {
 
 /**
  * TypeScript 7 dropped `baseUrl` support: `paths` targets are relative to
- * the tsconfig directory (project root). The client-side resolver probes
- * absolute candidates, so absolutize relative targets against the config
- * directory. `baseUrl` is ignored — it is a no-op under TS 7.
+ * the defining tsconfig directory (`pathsBasePath` when inherited via
+ * `extends`, otherwise the config directory). Absolutize relative targets
+ * against that base so the client-side resolver resolves inherited and local
+ * aliases consistently.
  */
 function absolutizePaths(options: object, configPath: string): object {
-  const opts = options as { paths?: Record<string, readonly string[]> }
+  const opts = options as { paths?: Record<string, readonly string[]>, pathsBasePath?: string }
   if (!opts.paths) {
     return options
   }
   const configDir = configPath.includes('/') ? configPath.slice(0, configPath.lastIndexOf('/')) : '.'
-  const baseDir = configDir.endsWith('/') ? configDir : `${configDir}/`
+  const pathsBase = opts.pathsBasePath ?? configDir
+  const baseDir = pathsBase.endsWith('/') ? pathsBase : `${pathsBase}/`
   const absolutize = (target: string): string => {
     if (target.startsWith('/') || /^[a-z]+:/i.test(target)) {
       return target
@@ -90,6 +92,10 @@ function absolutizePaths(options: object, configPath: string): object {
     paths[pattern] = targets.map(absolutize)
   }
   return { ...opts, paths }
+}
+
+function formatDiagnostic(error: { text: string, messageChain?: readonly { text: string }[] }): string {
+  return [error.text, ...(error.messageChain ?? []).map(c => c.text)].join('\n')
 }
 
 /** Strip `| undefined` / `| null` members from a union type. */
@@ -331,6 +337,15 @@ export class NativeDriver implements CompilerDriver {
       throw new Error(`Failed to read tsconfig at "${configPath}": ${message}`)
     }
     const parsed = api.parseJsonConfigFileContent(configFile.config, { configFileName: configPath })
+    // Ignore TS18003 ("No inputs were found" — legitimate for empty or
+    // mapper-only projects) and TS18068 (standalone parse notice that
+    // contentMappers need `--runExternalCode`, which the configured project
+    // enables via `runExternalCode: true`). Surface all other config errors
+    // (such as TS5083 for a missing `extends` file).
+    const fatalConfigErrors = parsed.errors.filter(error => error.code !== 18003 && error.code !== 18068)
+    if (fatalConfigErrors.length > 0) {
+      throw new Error(`Invalid tsconfig at "${configPath}": ${formatDiagnostic(fatalConfigErrors[0]!)}`)
+    }
     // Read `contentMappers` from `parsed.raw` (which merges `extends` bases)
     // before falling back to the unextended config JSON.
     const rawConfig = (parsed.raw ?? configFile.config) as { contentMappers?: Array<{ extensions?: readonly string[] }> }
@@ -346,11 +361,26 @@ export class NativeDriver implements CompilerDriver {
   }
 
   systemFromFS(fs: ExtractFS): ExtractSystem {
-    // Carry any extra system members the caller's fs provides
-    // (resolvePath / getCurrentDirectory / directoryExists / getDirectories).
+    // Delegate through the original instance so class-based ExtractFS
+    // implementations with prototype methods or `this` bindings stay intact.
+    const maybeSystem = fs as ExtractSystem
     return {
-      ...fs,
-      fileExists: fs.fileExists ?? (path => fs.readFile(path) !== undefined),
+      readFile: path => fs.readFile(path),
+      readDirectory: (path, extensions, excludes, includes, depth) =>
+        fs.readDirectory(path, extensions, excludes, includes, depth),
+      fileExists: path => (typeof fs.fileExists === 'function' ? fs.fileExists(path) : fs.readFile(path) !== undefined),
+      ...(typeof maybeSystem.resolvePath === 'function'
+        ? { resolvePath: (path: string) => maybeSystem.resolvePath!(path) }
+        : {}),
+      ...(typeof maybeSystem.getCurrentDirectory === 'function'
+        ? { getCurrentDirectory: () => maybeSystem.getCurrentDirectory!() }
+        : {}),
+      ...(typeof maybeSystem.directoryExists === 'function'
+        ? { directoryExists: (path: string) => maybeSystem.directoryExists!(path) }
+        : {}),
+      ...(typeof maybeSystem.getDirectories === 'function'
+        ? { getDirectories: (path: string) => maybeSystem.getDirectories!(path) }
+        : {}),
     }
   }
 
@@ -381,15 +411,18 @@ export class NativeDriver implements CompilerDriver {
       }
       // Mapper-provided files surface under a virtual TypeScript name
       // (`file.vue.tsx`, `file.mdx.jsx`, ...); graph keys are the original
-      // paths the scanner walks.
-      for (const suffix of ['.tsx', '.jsx']) {
-        if (!resolved.endsWith(suffix)) {
-          continue
-        }
-        const stem = resolved.slice(0, -suffix.length)
-        const dot = stem.lastIndexOf('.')
-        if (dot !== -1 && this.mapperExtensions.includes(stem.slice(dot))) {
-          return stem
+      // paths the scanner walks. Preserve real physical `.tsx`/`.jsx` files
+      // (e.g. an actual `widget.vue.tsx` on disk).
+      if (!this.system?.fileExists?.(resolved)) {
+        for (const suffix of ['.tsx', '.jsx']) {
+          if (!resolved.endsWith(suffix)) {
+            continue
+          }
+          const stem = resolved.slice(0, -suffix.length)
+          const dot = stem.lastIndexOf('.')
+          if (dot !== -1 && this.mapperExtensions.includes(stem.slice(dot))) {
+            return stem
+          }
         }
       }
       return resolved
@@ -444,6 +477,19 @@ export class NativeDriver implements CompilerDriver {
     if (!project || !program) {
       throw new Error('Failed to create a native TypeScript program for extraction.')
     }
+    if (this.mapperMode) {
+      const configDiagnostics = program.getConfigFileParsingDiagnostics()
+        .filter(diagnostic => diagnostic.code !== 18003)
+      if (configDiagnostics.length > 0) {
+        const message = formatDiagnostic(configDiagnostics[0]!)
+        program.dispose()
+        updated.dispose()
+        if (this.snapshot === updated) {
+          this.snapshot = undefined
+        }
+        throw new Error(`Invalid tsconfig or content mapper configuration at "${this.configPath}": ${message}`)
+      }
+    }
 
     const syntax: ExtractSyntaxKinds = {
       ImportDeclaration: this.ast.SyntaxKind.ImportDeclaration,
@@ -493,9 +539,26 @@ export class NativeDriver implements CompilerDriver {
         }
       },
       parseBlock: (code, filePath, isJSX): ParsedBlockResult => {
-        const parseFilename = filePath.replace(/^.*[/\\]/, '')
-        const ast = parseSource(code, { filePath: parseFilename, jsx: isJSX })
         const sourceFile = toNative<NativeSourceFile | undefined>(program.getSourceFile(filePath))
+        const parseFilename = filePath.replace(/^.*[/\\]/, '')
+        // Honor non-JSX ScriptKind on mapped files (e.g. `ScriptKind.TS`) and
+        // also fall back from TSX to TS if JSX parsing fails on a mapped block
+        // (such as angle-bracket assertions like `<number>1`).
+        const useJSX = isMappedSource(filePath) && sourceFile?.scriptKind === this.ast.ScriptKind.TS
+          ? false
+          : isJSX
+        let ast: EstreeProgram
+        try {
+          ast = parseSource(code, { filePath: parseFilename, jsx: useJSX })
+        }
+        catch (error) {
+          if (useJSX && isMappedSource(filePath)) {
+            ast = parseSource(code, { filePath: parseFilename, jsx: false })
+          }
+          else {
+            throw error
+          }
+        }
         const nodeMap = sourceFile ? buildPositionNodeMap(ast, sourceFile) : undefined
         return { ast, nodeMap }
       },

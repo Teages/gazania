@@ -57,12 +57,42 @@ function replaceWildcardCharacter(match: string, singleAsteriskRegexFragment: st
   return match === '?' ? '[^/]' : `\\${match}`
 }
 
+/** Return the normalized root prefix (`'/'`, `'C:/'`, `'//server/share/'`, or `''`). */
+export function getRootPrefix(slashesPath: string): string {
+  if (slashesPath.startsWith('//')) {
+    // UNC path: //server/share/... (require a non-empty server segment;
+    // multi-slash POSIX paths like `//` or `///a/b` collapse to `'/'`).
+    const uncMatch = /^\/\/([^/]+)(?:\/([^/]+))?(?:\/|$)/.exec(slashesPath)
+    if (uncMatch) {
+      const server = uncMatch[1]!
+      const share = uncMatch[2]
+      return share ? `//${server}/${share}/` : `//${server}/`
+    }
+    return '/'
+  }
+  if (/^[a-z]:(?:\/|$)/i.test(slashesPath)) {
+    return `${slashesPath.slice(0, 2)}/`
+  }
+  if (slashesPath.startsWith('/')) {
+    return '/'
+  }
+  return ''
+}
+
+/** Whether `path` is POSIX-absolute, Windows drive-absolute, or UNC-rooted. */
+export function isRootedPath(path: string): boolean {
+  return getRootPrefix(path.replace(/\\/g, '/')).length > 0
+}
+
 /** Collapse `.`/`..` segments the way the compiler's `normalizePath` does. */
 export function normalizePath(path: string): string {
   const slashes = path.replace(/\\/g, '/')
-  const isAbsolute = slashes.startsWith('/')
+  const root = getRootPrefix(slashes)
+  const rest = root.length > 0
+    ? slashes.slice(Math.min(root.length, slashes.length))
+    : slashes
   const out: string[] = []
-  for (const segment of slashes.split('/')) {
+  for (const segment of rest.split('/')) {
     if (segment === '' || segment === '.') {
       continue
     }
@@ -70,21 +100,30 @@ export function normalizePath(path: string): string {
       out.pop()
       continue
     }
+    if (segment === '..' && root.length > 0) {
+      continue
+    }
     out.push(segment)
   }
-  return (isAbsolute ? '/' : '') + out.join('/')
+  return root + out.join('/')
 }
 
 /** Absolutize `path` against `currentDirectory` (already-absolute passes through). */
 export function combineAbsolute(currentDirectory: string, path: string): string {
-  return path.startsWith('/') ? normalizePath(path) : normalizePath(`${currentDirectory}/${path}`)
+  if (isRootedPath(path)) {
+    return normalizePath(path)
+  }
+  const base = normalizePath(currentDirectory)
+  return normalizePath(base.endsWith('/') ? `${base}${path}` : `${base}/${path}`)
 }
 
 /** Resolve `spec` against `basePath` into normalized absolute components. */
 function getNormalizedPathComponents(spec: string, basePath: string): string[] {
   const absolute = combineAbsolute(basePath, spec)
+  const root = getRootPrefix(absolute)
+  const rest = absolute.slice(root.length)
   const components: string[] = []
-  for (const segment of absolute.split('/')) {
+  for (const segment of rest.split('/')) {
     if (segment === '' || segment === '.') {
       continue
     }
@@ -94,9 +133,10 @@ function getNormalizedPathComponents(spec: string, basePath: string): string[] {
     }
     components.push(segment)
   }
-  // The compiler's root component is the filesystem root ('/'), and
-  // getSubPatternFromSpec strips its trailing separator — an empty string.
-  return ['', ...components]
+  // Root component without its trailing separator (`''` for `'/'`, `'C:'` for
+  // `'C:/'`, `'//server/share'` for `'//server/share/'`).
+  const rootComponent = root.endsWith('/') ? root.slice(0, -1) : root
+  return [rootComponent, ...components]
 }
 
 function lastComponent(components: readonly string[]): string {

@@ -33,14 +33,20 @@ function blockRange(
   start: number,
   end: number,
 ): { start: SourceLocation, end: SourceLocation } {
-  if (block.spanMapper && block.originalCode !== undefined) {
-    const mapped = block.spanMapper.virtualToOriginalSpan(start, end)
-    if (mapped) {
-      return {
-        start: offsetToLineColumn(block.originalCode, mapped.start),
-        end: offsetToLineColumn(block.originalCode, mapped.end),
+  if (block.isMapped) {
+    if (block.spanMapper && block.originalCode !== undefined) {
+      const mapped = block.spanMapper.virtualToOriginalSpan(start, end)
+      if (mapped) {
+        return {
+          start: offsetToLineColumn(block.originalCode, mapped.start),
+          end: offsetToLineColumn(block.originalCode, mapped.end),
+        }
       }
     }
+    // A mapped virtual block without span mappings must not report virtual
+    // offsets as original-file positions; fall back to file-level location.
+    const fileStart: SourceLocation = { line: 1, column: 1, offset: 0 }
+    return { start: fileStart, end: fileStart }
   }
   return {
     start: offsetToLineColumn(block.code, start),

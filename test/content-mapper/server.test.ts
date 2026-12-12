@@ -306,6 +306,20 @@ describe('content mapper server', () => {
     expect(response.id).toBeNull()
     expect(response.error.code).toBe(JsonRpcErrorCode.ParseError)
   })
+
+  it('forwards output-stream errors to onError and removes listener on dispose', () => {
+    const input = new PassThrough()
+    const output = new PassThrough()
+    const onError = vi.fn()
+    const server = createContentMapperServer({ input, output, onError })
+
+    const err = new Error('broken pipe')
+    output.emit('error', err)
+    expect(onError).toHaveBeenCalledWith(err)
+
+    server.dispose()
+    expect(output.listenerCount('error')).toBe(0)
+  })
 })
 
 describe('normalizeProjectOptions', () => {

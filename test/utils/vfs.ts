@@ -6,6 +6,10 @@ function globBase(pattern: string): string {
 }
 
 function matchesPattern(filePath: string, pattern: string): boolean {
+  const nestedDir = /^\*\*\/([^/*?]+)(?:\/\*\*)?$/.exec(pattern)
+  if (nestedDir) {
+    return filePath.split('/').includes(nestedDir[1]!)
+  }
   const base = globBase(pattern)
   if (!base) {
     return true

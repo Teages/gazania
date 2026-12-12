@@ -361,4 +361,201 @@ export const GetUser = gazania.query('GetUser')
       rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it('preserves inherited pathsBasePath when tsconfig extends a parent config', async () => {
+    const dir = mkdtempSync(join(projectRoot, `.gazania-inherited-paths-${randomUUID()}`))
+    try {
+      mkdirSync(join(dir, 'shared', 'src'), { recursive: true })
+      mkdirSync(join(dir, 'app', 'src'), { recursive: true })
+      writeFileSync(join(dir, 'shared', 'tsconfig.json'), JSON.stringify({
+        compilerOptions: {
+          target: 'esnext',
+          module: 'esnext',
+          moduleResolution: 'bundler',
+          strict: true,
+          paths: {
+            'gazania': [join(projectRoot, 'src', 'index.ts')],
+            '@shared/*': ['./src/*'],
+          },
+        },
+      }))
+      writeFileSync(join(dir, 'shared', 'src', 'user.ts'), `import { gazania } from 'gazania'
+export const userPartial = gazania.partial('SharedUserFields')
+  .on('User')
+  .select($ => $.select(['id', 'name']))
+`)
+      writeFileSync(join(dir, 'app', 'tsconfig.json'), JSON.stringify({
+        extends: '../shared/tsconfig.json',
+        include: ['src'],
+      }))
+      writeFileSync(join(dir, 'app', 'src', 'query.ts'), `import { gazania } from 'gazania'
+import { userPartial } from '@shared/user'
+export const GetUser = gazania.query('GetSharedUser')
+  .select($ => $.select([...userPartial({})]))
+`)
+
+      const { manifest, skipped } = await extract({
+        dir,
+        hash: sha256,
+        tsconfig: join(dir, 'app', 'tsconfig.json'),
+        fs: nodeFileSystem,
+      })
+
+      expect(skipped).toEqual([])
+      expect(manifest.operations.GetSharedUser?.body).toContain('...SharedUserFields')
+    }
+    finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('throws on fatal tsconfig errors (missing extends) and missing contentMappers packages', async () => {
+    const dir = mkdtempSync(join(projectRoot, `.gazania-bad-config-${randomUUID()}`))
+    try {
+      mkdirSync(join(dir, 'missing-extends', 'src'), { recursive: true })
+      writeFileSync(join(dir, 'missing-extends', 'tsconfig.json'), JSON.stringify({
+        extends: './does-not-exist.json',
+        include: ['src'],
+      }))
+      writeFileSync(join(dir, 'missing-extends', 'src', 'query.ts'), 'export const x = 1\n')
+
+      await expect(extract({
+        dir: join(dir, 'missing-extends', 'src'),
+        hash: sha256,
+        tsconfig: join(dir, 'missing-extends', 'tsconfig.json'),
+        fs: nodeFileSystem,
+      })).rejects.toThrow(/Invalid tsconfig/)
+
+      mkdirSync(join(dir, 'missing-mapper', 'src'), { recursive: true })
+      writeFileSync(join(dir, 'missing-mapper', 'tsconfig.json'), JSON.stringify({
+        compilerOptions: { target: 'esnext', module: 'esnext', moduleResolution: 'bundler' },
+        include: ['src'],
+        contentMappers: [{ package: 'nonexistent-mapper-pkg-xyz', extensions: ['.vue'] }],
+      }))
+      writeFileSync(join(dir, 'missing-mapper', 'src', 'a.vue'), `<script lang="ts">export const a = 1</script>\n`)
+
+      await expect(extract({
+        dir: join(dir, 'missing-mapper', 'src'),
+        hash: sha256,
+        tsconfig: join(dir, 'missing-mapper', 'tsconfig.json'),
+        fs: nodeFileSystem,
+      })).rejects.toThrow(/nonexistent-mapper-pkg-xyz/)
+    }
+    finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('supports class-based ExtractFS instances with prototype methods', async () => {
+    class ClassBackedFS {
+      private readonly base = nodeFileSystem
+      readFile(path: string) {
+        return this.base.readFile(path)
+      }
+
+      readDirectory(
+        path: string,
+        extensions?: readonly string[],
+        excludes?: readonly string[],
+        includes?: readonly string[],
+        depth?: number,
+      ) {
+        return this.base.readDirectory(path, extensions, excludes, includes, depth)
+      }
+
+      fileExists(path: string) {
+        return this.base.fileExists?.(path) ?? false
+      }
+    }
+
+    const dir = makeRealFixtureDir(`$ => $.select(['id'])`)
+    try {
+      const { manifest } = await extract({
+        dir: join(dir, 'src'),
+        hash: sha256,
+        tsconfig: join(dir, 'tsconfig.json'),
+        fs: new ClassBackedFS(),
+      })
+      expect(manifest.operations).toHaveProperty('GetUser')
+    }
+    finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('keeps mapper extensions for extension-free include globs and preserves physical .vue.tsx files', async () => {
+    const dir = mkdtempSync(join(projectRoot, `.gazania-glob-phys-${randomUUID()}`))
+    try {
+      mkdirSync(join(dir, 'src'), { recursive: true })
+      writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify({
+        compilerOptions: {
+          target: 'esnext',
+          module: 'esnext',
+          moduleResolution: 'bundler',
+          strict: true,
+          jsx: 'preserve',
+          paths: { gazania: [join(projectRoot, 'src', 'index.ts')] },
+        },
+        include: ['src'],
+        contentMappers: [{ package: 'vize', extensions: ['.vue'] }],
+      }))
+      // Mapped .vue file
+      writeFileSync(join(dir, 'src', 'mapped.vue'), `<script lang="ts">
+import { gazania } from 'gazania'
+export const mappedPartial = gazania.partial('MappedVueFields')
+  .on('User')
+  .select($ => $.select(['id']))
+</script>
+<template><div /></template>
+`)
+      // Physical file literally named widget.vue.tsx (imported via './widget.vue')
+      writeFileSync(join(dir, 'src', 'widget.vue.tsx'), `import { gazania } from 'gazania'
+export const widgetPartial = gazania.partial('PhysicalWidgetFields')
+  .on('User')
+  .select($ => $.select(['name']))
+`)
+      writeFileSync(join(dir, 'src', 'query.ts'), `import { gazania } from 'gazania'
+import { mappedPartial } from './mapped.vue'
+import { widgetPartial } from './widget.vue'
+export const GetUser = gazania.query('GetCombinedUser')
+  .select($ => $.select([...mappedPartial({}), ...widgetPartial({})]))
+`)
+
+      const { manifest, skipped } = await extract({
+        dir: join(dir, 'src'),
+        include: '**/*',
+        hash: sha256,
+        tsconfig: join(dir, 'tsconfig.json'),
+        fs: nodeFileSystem,
+      })
+
+      expect(skipped).toEqual([])
+      expect(manifest.operations.GetCombinedUser?.body).toContain('...MappedVueFields')
+      expect(manifest.operations.GetCombinedUser?.body).toContain('...PhysicalWidgetFields')
+
+      // Mapped non-JSX TypeScript syntax (angle-bracket assertion) falls back cleanly in parseBlock
+      const driver = createNativeDriver(nativeSync, nativeAst, nativeFs)
+      try {
+        const parsed = driver.parseTSConfig(join(dir, 'tsconfig.json'), nodeFileSystem)
+        const program = driver.createTypeCheckerProgram(parsed, nodeFileSystem)
+        try {
+          const result = program.parseBlock(
+            'const n = <number>1\nexport const x = n\n',
+            join(dir, 'src', 'mapped.vue'),
+            true,
+          )
+          expect(result.ast.body.length).toBe(2)
+        }
+        finally {
+          program.dispose()
+        }
+      }
+      finally {
+        driver.disposeServer()
+      }
+    }
+    finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })
