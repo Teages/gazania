@@ -248,4 +248,35 @@ export const check: Field | null | undefined = null as unknown as ResultOf<typeo
 
     expect(diagnosticsOf(fixture)).toEqual([])
   })
+
+  it('supports custom operation root type names declared via schema definition', () => {
+    const fixture = createFixture({
+      'schema.graphqls': `schema {
+  query: Root
+  mutation: Mut
+}
+
+type Root {
+  hello: String!
+}
+
+type Mut {
+  ping: Boolean!
+}
+`,
+      'query.ts': `import type { ResultOf } from 'gazania'
+import type { Schema } from './schema.graphqls'
+import { createGazania } from 'gazania'
+
+const gazania = createGazania({} as Schema)
+const Hello = gazania.query('Hello').select($ => $.select(['hello', '__typename']))
+const Ping = gazania.mutation('Ping').select($ => $.select(['ping', '__typename']))
+export const helloCheck: string = null as unknown as ResultOf<typeof Hello>['hello']
+export const rootTypename: 'Root' = null as unknown as ResultOf<typeof Hello>['__typename']
+export const pingCheck: boolean = null as unknown as ResultOf<typeof Ping>['ping']
+`,
+    })
+
+    expect(diagnosticsOf(fixture)).toEqual([])
+  })
 })

@@ -174,7 +174,7 @@ export type ModifiedName<Modifier extends string>
         : Modifier
 
 export type FindType<Schema, Name extends string>
-  = Schema extends DefineSchema<infer Namespace>
+  = Schema extends DefineSchema<infer Namespace, any, any>
     ? Name extends keyof Namespace
       ? Namespace[Name]
       : never
