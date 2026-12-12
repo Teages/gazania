@@ -3,17 +3,18 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { runExtract } from '../../../src/cli/extract'
+import { nodeFileSystem } from '../../../src/cli/extract-node'
 import { extract } from '../../../src/extract'
-import { loadTS, parseTSConfig } from '../../../src/extract/ts-program'
 
 const sha256 = (body: string) => `sha256:${createHash('sha256').update(body).digest('hex')}`
 
 const fixtureDir = fileURLToPath(new URL('fixture', import.meta.url))
-const ts = await loadTS()
-const fixtureParsed = parseTSConfig(ts, join(fixtureDir, 'tsconfig.json'), ts.sys)
+const fixtureTsconfig = join(fixtureDir, 'tsconfig.json')
 
 async function getManifest() {
-  const { manifest } = await extract({ dir: join(fixtureDir, 'src'), tsconfig: fixtureParsed, hash: sha256 })
+  // The fixture tsconfig registers the `vize` content mapper for `.vue`;
+  // passing the path lets the native driver discover those extensions.
+  const { manifest } = await extract({ dir: join(fixtureDir, 'src'), tsconfig: fixtureTsconfig, hash: sha256, fs: nodeFileSystem })
   return manifest
 }
 
@@ -24,16 +25,14 @@ describe('cli: extract operations', () => {
     manifest = await getManifest()
   })
 
-  it('extracts all 8 expected operations', () => {
+  it('extracts all 6 expected operations', () => {
     const opNames = Object.keys(manifest.operations)
-    expect(opNames).toHaveLength(8)
+    expect(opNames).toHaveLength(6)
     expect(opNames).toEqual(expect.arrayContaining([
       'GetUsers',
       'GetUsersWithFragment',
       'GetUsers_Vue',
       'GetUsersWithFragment_Vue',
-      'GetUsers_Svelte',
-      'GetUsersWithFragment_Svelte',
       'GetUsers_React',
       'GetUsersWithFragment_React',
     ]))
@@ -52,14 +51,13 @@ describe('cli: extract operations', () => {
       `)
     })
 
-    it('extracts GetUsers_Vue from Vue SFC', () => {
+    it('extracts GetUsers_Vue from the Vue SFC (vize content mapper)', () => {
       expect(manifest.operations).toHaveProperty('GetUsers_Vue')
-      expect(manifest.operations.GetUsers_Vue!.body).toContain('query GetUsers_Vue')
-    })
-
-    it('extracts GetUsers_Svelte from Svelte SFC', () => {
-      expect(manifest.operations).toHaveProperty('GetUsers_Svelte')
-      expect(manifest.operations.GetUsers_Svelte!.body).toContain('query GetUsers_Svelte')
+      const entry = manifest.operations.GetUsers_Vue!
+      expect(entry.body).toContain('query GetUsers_Vue')
+      // The mapper produces program text at the original path, so loc
+      // attribution stays on the .vue file.
+      expect(entry.locs[0]!.file).toBe('index.vue')
     })
 
     it('extracts GetUsers_React from TSX file', () => {
@@ -81,16 +79,9 @@ describe('cli: extract operations', () => {
       expect(body).toContain('fragment UserSection on User')
     })
 
-    it('extracts GetUsersWithFragment_Vue from Vue SFC', () => {
+    it('extracts GetUsersWithFragment_Vue from the Vue SFC (vize content mapper)', () => {
       expect(manifest.operations).toHaveProperty('GetUsersWithFragment_Vue')
       const body = manifest.operations.GetUsersWithFragment_Vue!.body
-      expect(body).toContain('...UserFragment')
-      expect(body).toContain('...UserSection')
-    })
-
-    it('extracts GetUsersWithFragment_Svelte from Svelte SFC', () => {
-      expect(manifest.operations).toHaveProperty('GetUsersWithFragment_Svelte')
-      const body = manifest.operations.GetUsersWithFragment_Svelte!.body
       expect(body).toContain('...UserFragment')
       expect(body).toContain('...UserSection')
     })
@@ -116,7 +107,6 @@ describe('cli: extract operations', () => {
     const names = [
       'GetUsersWithFragment',
       'GetUsersWithFragment_Vue',
-      'GetUsersWithFragment_Svelte',
       'GetUsersWithFragment_React',
     ]
     for (const name of names) {
@@ -131,7 +121,7 @@ describe('cli: extract operations', () => {
 
 describe('feature: skipped call diagnostics', () => {
   it('produces no skipped entries when tsconfig is provided and all partials resolve', async () => {
-    const { skipped } = await extract({ dir: join(fixtureDir, 'src'), tsconfig: fixtureParsed, hash: sha256 })
+    const { skipped } = await extract({ dir: join(fixtureDir, 'src'), tsconfig: fixtureTsconfig, hash: sha256, fs: nodeFileSystem })
     expect(skipped).toHaveLength(0)
   }, 30_000)
 

@@ -19,6 +19,10 @@
       "types": "./dist/codegen/index.d.mts",
       "import": "./dist/codegen/index.mjs"
     },
+    "./content-mapper": {
+      "types": "./dist/content-mapper/index.d.mts",
+      "import": "./dist/content-mapper/index.mjs"
+    },
     "./config": {
       "types": "./dist/config.d.mts",
       "import": "./dist/config.mjs"
@@ -26,6 +30,10 @@
     "./extract": {
       "types": "./dist/extract/index.d.mts",
       "import": "./dist/extract/index.mjs"
+    },
+    "./extract/node": {
+      "types": "./dist/cli/extract-node.d.mts",
+      "import": "./dist/cli/extract-node.mjs"
     }
   },
   "module": "./dist/index.mjs",
@@ -37,16 +45,32 @@
       "codegen": [
         "./dist/codegen/index.d.mts"
       ],
+      "content-mapper": [
+        "./dist/content-mapper/index.d.mts"
+      ],
       "config": [
         "./dist/config.d.mts"
       ],
       "extract": [
         "./dist/extract/index.d.mts"
+      ],
+      "extract/node": [
+        "./dist/cli/extract-node.d.mts"
       ]
     }
   },
   "bin": {
     "gazania": "./dist/cli/index.mjs"
+  },
+  "typescript": {
+    "contentMapper": {
+      "exec": [
+        "node",
+        "./dist/content-mapper/bin.mjs"
+      ],
+      "compilerOptions": [],
+      "dynamicConfig": false
+    }
   },
   "files": [
     "dist"
@@ -72,41 +96,43 @@
     "access": "public"
   },
   "peerDependencies": {
-    "typescript": ">=5.0.0",
-    "vue": "^3.5.34"
+    "@typescript/native": ">=7.1.0",
+    "typescript": "^5.0.0 || ^6.0.0 || >=7.1.0"
   },
   "peerDependenciesMeta": {
-    "typescript": {
+    "@typescript/native": {
       "optional": true
     },
-    "vue": {
+    "typescript": {
       "optional": true
     }
   },
   "dependencies": {
-    "@typescript-eslint/typescript-estree": "^8.59.2",
-    "graphql": "^16.13.2"
+    "graphql": "^16.13.2",
+    "oxc-parser": "^0.128.0"
   },
   "devDependencies": {
     "@antfu/eslint-config": "^8.2.0",
+    "@astrojs/ts-content-mapper": "^0.2.0",
     "@graphql-codegen/cli": "^7.2.0",
     "@graphql-codegen/client-preset": "^6.1.3",
     "@teages/oh-my-graphql": "^0.1.4",
     "@types/estree": "^1.0.8",
     "@types/node": "^24.12.0",
+    "@typescript/native": "npm:typescript@7.1.0-beta",
     "@vitest/coverage-v8": "^4.1.4",
     "esbuild": "^0.28.2",
     "eslint": "^10.2.1",
     "graphql-tag": "^2.12.7",
     "jiti": "2.6.1",
+    "mdx-content-mapper": "^0.0.2",
     "obuild": "^0.4.33",
     "ofetch": "^1.5.1",
     "pkg-pr-new": "^0.0.75",
-    "svelte": "^5.55.5",
-    "svelte2tsx": "^0.7.55",
     "tsnapi": "^0.3.2",
-    "typescript": "^6.0.3",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vitest": "^4.1.4",
+    "vize": "^0.497.0",
     "vue": "^3.5.34"
   }
 }

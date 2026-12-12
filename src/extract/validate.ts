@@ -82,15 +82,26 @@ export function validateManifest(
   for (const [_opName, entry] of Object.entries(manifest.operations)) {
     const opDoc = parse(entry.body) as DocumentNode
 
+    const includedFragments = new Set<string>()
+    for (const def of opDoc.definitions) {
+      if (def.kind === 'FragmentDefinition') {
+        includedFragments.add(def.name.value)
+      }
+    }
+
     const directSpreads = collectFragmentSpreads(opDoc)
     const allFragmentNames = resolveTransitiveFragments(directSpreads, manifest.fragments)
     const fragmentDefs: FragmentDefinitionNode[] = []
     for (const fragName of allFragmentNames) {
+      if (includedFragments.has(fragName)) {
+        continue
+      }
       const fragEntry = manifest.fragments[fragName]
       if (fragEntry) {
         const fragDoc = parse(fragEntry.body) as DocumentNode
         for (const def of fragDoc.definitions) {
-          if (def.kind === 'FragmentDefinition') {
+          if (def.kind === 'FragmentDefinition' && !includedFragments.has(def.name.value)) {
+            includedFragments.add(def.name.value)
             fragmentDefs.push(def)
           }
         }

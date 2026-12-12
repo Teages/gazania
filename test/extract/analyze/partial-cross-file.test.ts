@@ -1,13 +1,17 @@
 import { createHash } from 'node:crypto'
-import { resolve } from 'node:path'
-import { expect, it } from 'vitest'
+import { join, resolve } from 'node:path'
+import { afterAll, expect, it } from 'vitest'
 import { staticExtractCrossFile } from '../../../src/extract/analyze/pipeline'
-import { loadTS, parseTSConfig } from '../../../src/extract/ts-program'
+import { loadCompiler } from '../../../src/extract/compiler'
 import { createTestingSystem } from '../../utils/vfs'
 
 const sha256 = (body: string) => `sha256:${createHash('sha256').update(body).digest('hex')}`
 
-const ts = await loadTS()
+const driver = await loadCompiler()
+
+afterAll(() => {
+  driver.disposeServer()
+})
 
 const projectRoot = resolve(process.cwd())
 
@@ -18,9 +22,10 @@ function makeTSConfig() {
       module: 'esnext',
       moduleResolution: 'bundler',
       strict: true,
-      baseUrl: projectRoot,
+      // TS 7 has no baseUrl: `paths` targets resolve against the tsconfig
+      // directory, so point straight at the repo's gazania entry.
       paths: {
-        gazania: ['src/index.ts'],
+        gazania: [join(projectRoot, 'src', 'index.ts')],
       },
     },
     include: ['src'],
@@ -47,11 +52,11 @@ const doc = gazania.query('GetUser')
   }]))`,
   }
 
-  const system = createTestingSystem(files, ts)
-  const parsed = parseTSConfig(ts, `${baseDir}/tsconfig.json`, system)
+  const system = createTestingSystem(files)
+  const parsed = driver.parseTSConfig(`${baseDir}/tsconfig.json`, system)
   const { manifest } = staticExtractCrossFile(
     [`${baseDir}/src/fragments/user.ts`, `${baseDir}/src/query.ts`],
-    { tsconfig: parsed, hash: sha256, ts, system, compilers: [] },
+    { tsconfig: parsed, driver, hash: sha256, system },
   )
   expect(manifest.operations).toHaveProperty('GetUser')
   expect(manifest.operations.GetUser.body).toContain('...UserFields')
@@ -79,11 +84,11 @@ const doc = gazania.query('GetUser')
   }]))`,
   }
 
-  const system = createTestingSystem(files, ts)
-  const parsed = parseTSConfig(ts, `${baseDir}/tsconfig.json`, system)
+  const system = createTestingSystem(files)
+  const parsed = driver.parseTSConfig(`${baseDir}/tsconfig.json`, system)
   const { manifest } = staticExtractCrossFile(
     [`${baseDir}/src/fragments/user.ts`, `${baseDir}/src/query.ts`],
-    { tsconfig: parsed, hash: sha256, ts, system, compilers: [] },
+    { tsconfig: parsed, driver, hash: sha256, system },
   )
   expect(manifest.operations).toHaveProperty('GetUser')
   expect(manifest.operations.GetUser.body).toContain('...UserFields')
@@ -117,11 +122,11 @@ const doc = gazania.query('GetUser')
   }]))`,
   }
 
-  const system = createTestingSystem(files, ts)
-  const parsed = parseTSConfig(ts, `${baseDir}/tsconfig.json`, system)
+  const system = createTestingSystem(files)
+  const parsed = driver.parseTSConfig(`${baseDir}/tsconfig.json`, system)
   const { manifest } = staticExtractCrossFile(
     [`${baseDir}/src/fragments/name.ts`, `${baseDir}/src/fragments/email.ts`, `${baseDir}/src/query.ts`],
-    { tsconfig: parsed, hash: sha256, ts, system, compilers: [] },
+    { tsconfig: parsed, driver, hash: sha256, system },
   )
   expect(manifest.operations).toHaveProperty('GetUser')
   expect(manifest.operations.GetUser.body).toContain('...UserName')
@@ -151,11 +156,11 @@ const doc = gazania.query('GetUser')
   }]))`,
   }
 
-  const system = createTestingSystem(files, ts)
-  const parsed = parseTSConfig(ts, `${baseDir}/tsconfig.json`, system)
+  const system = createTestingSystem(files)
+  const parsed = driver.parseTSConfig(`${baseDir}/tsconfig.json`, system)
   const { manifest } = staticExtractCrossFile(
     [`${baseDir}/src/fragments/user.ts`, `${baseDir}/src/query.ts`],
-    { tsconfig: parsed, hash: sha256, ts, system, compilers: [] },
+    { tsconfig: parsed, driver, hash: sha256, system },
   )
   expect(manifest.operations).toHaveProperty('GetUser')
   expect(manifest.operations.GetUser.body).toContain('...UserFields')
@@ -181,48 +186,39 @@ export const userPartial = gazania.partial('UserFields')
   .select($ => $.select(['id', 'name']))`,
   }
 
-  const system = createTestingSystem(files, ts)
-  const parsed = parseTSConfig(ts, `${baseDir}/tsconfig.json`, system)
+  const system = createTestingSystem(files)
+  const parsed = driver.parseTSConfig(`${baseDir}/tsconfig.json`, system)
   const { manifest } = staticExtractCrossFile(
     [`${baseDir}/src/index.ts`, `${baseDir}/src/fragments.ts`],
-    { tsconfig: parsed, hash: sha256, ts, system, compilers: [] },
+    { tsconfig: parsed, driver, hash: sha256, system },
   )
   expect(manifest.operations).toHaveProperty('GetUsersWithFragment')
   expect(manifest.operations.GetUsersWithFragment.body).toContain('...UserFields')
   expect(manifest.operations.GetUsersWithFragment.body).toContain('fragment UserFields on User')
 })
 
-it('6. framework files (Vue/Svelte/React) with builder from local module', () => {
+it('6. .ts and .tsx consumers with builder from local module', () => {
   const baseDir = '/vfs/crossfile'
   const files: Record<string, string> = {
     [`${baseDir}/tsconfig.json`]: makeTSConfig(),
     [`${baseDir}/src/index.ts`]:
       `import { createGazania } from 'gazania'
 export const gazania = createGazania('https://example.com/graphql')`,
-    [`${baseDir}/src/App.vue`]:
-      `<script setup lang="ts">
-import { gazania } from './index'
-const VueQuery = gazania.query('GetUsers_Vue').select($ => $.select(['id', 'name']))
-</script>
-<template><div /></template>`,
-    [`${baseDir}/src/App.svelte`]:
-      `<script lang="ts">
-import { gazania } from './index'
-const SvelteQuery = gazania.query('GetUsers_Svelte').select($ => $.select(['id', 'name']))
-</script>
-<main />`,
+    [`${baseDir}/src/plain.ts`]:
+      `import { gazania } from './index'
+const PlainQuery = gazania.query('GetUsers_Ts').select($ => $.select(['id', 'name']))`,
     [`${baseDir}/src/react.tsx`]:
       `import { gazania } from './index'
 const ReactQuery = gazania.query('GetUsers_React').select($ => $.select(['id', 'name']))`,
   }
 
-  const system = createTestingSystem(files, ts)
-  const parsed = parseTSConfig(ts, `${baseDir}/tsconfig.json`, system)
+  const system = createTestingSystem(files)
+  const parsed = driver.parseTSConfig(`${baseDir}/tsconfig.json`, system)
   const { manifest } = staticExtractCrossFile(
-    [`${baseDir}/src/index.ts`, `${baseDir}/src/App.vue`, `${baseDir}/src/App.svelte`, `${baseDir}/src/react.tsx`],
-    { tsconfig: parsed, hash: sha256, ts, system, compilers: [] },
+    [`${baseDir}/src/index.ts`, `${baseDir}/src/plain.ts`, `${baseDir}/src/react.tsx`],
+    { tsconfig: parsed, driver, hash: sha256, system },
   )
-  expect(manifest.operations).toHaveProperty('GetUsers_Svelte')
+  expect(manifest.operations).toHaveProperty('GetUsers_Ts')
   expect(manifest.operations).toHaveProperty('GetUsers_React')
 })
 
@@ -256,15 +252,15 @@ const doc = gazania.query('GetUser')
   }]))`,
   }
 
-  const system = createTestingSystem(files, ts)
-  const parsed = parseTSConfig(ts, `${baseDir}/tsconfig.json`, system)
+  const system = createTestingSystem(files)
+  const parsed = driver.parseTSConfig(`${baseDir}/tsconfig.json`, system)
   const { manifest } = staticExtractCrossFile(
     [
       `${baseDir}/src/fragments/post.ts`,
       `${baseDir}/src/fragments/user.ts`,
       `${baseDir}/src/query.ts`,
     ],
-    { tsconfig: parsed, hash: sha256, ts, system, compilers: [] },
+    { tsconfig: parsed, driver, hash: sha256, system },
   )
   expect(manifest.operations).toHaveProperty('GetUser')
   expect(manifest.operations.GetUser!.body).toContain('...UserFields')
@@ -284,11 +280,11 @@ it('8. simple query regression (no cross-file deps)', () => {
 const doc = gazania.query('SimpleQuery').select($ => $.select(['id']))`,
   }
 
-  const system = createTestingSystem(files, ts)
-  const parsed = parseTSConfig(ts, `${baseDir}/tsconfig.json`, system)
+  const system = createTestingSystem(files)
+  const parsed = driver.parseTSConfig(`${baseDir}/tsconfig.json`, system)
   const { manifest } = staticExtractCrossFile(
     [`${baseDir}/src/query.ts`],
-    { tsconfig: parsed, hash: sha256, ts, system, compilers: [] },
+    { tsconfig: parsed, driver, hash: sha256, system },
   )
   expect(manifest.operations).toHaveProperty('SimpleQuery')
   expect(manifest.operations.SimpleQuery.body).toContain('query SimpleQuery')

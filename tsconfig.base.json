@@ -9,5 +9,5 @@
     "skipLibCheck": true
   },
   "include": ["src"],
-  "exclude": ["src/cli", "src/config.ts"]
+  "exclude": ["src/cli", "src/config.ts", "src/content-mapper"]
 }

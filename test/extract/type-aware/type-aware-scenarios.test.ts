@@ -1,13 +1,11 @@
 import { createHash } from 'node:crypto'
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { extract } from '../../../src/extract'
-import { createHostFromSystem, loadTS, parseTSConfig } from '../../../src/extract/ts-program'
 import { createTestingSystem } from '../../utils/vfs'
 
 const sha256 = (body: string) => `sha256:${createHash('sha256').update(body).digest('hex')}`
 
-const ts = await loadTS()
 const projectRoot = resolve(process.cwd())
 
 function makeTSConfig() {
@@ -17,23 +15,13 @@ function makeTSConfig() {
       module: 'esnext',
       moduleResolution: 'bundler',
       strict: true,
-      baseUrl: projectRoot,
+      // TS 7 has no baseUrl: `paths` targets resolve against the tsconfig
+      // directory, so point straight at the repo's gazania entry.
       paths: {
-        gazania: ['src/index.ts'],
+        gazania: [join(projectRoot, 'src', 'index.ts')],
       },
     },
     include: ['src'],
-  })
-}
-
-function extractWithSystem(
-  system: import('typescript').System,
-  opts: Omit<import('../../../src/extract').ExtractOptions, 'createHost' | 'fs'>,
-) {
-  return extract({
-    ...opts,
-    fs: system,
-    createHost: (_ts, _sys, options) => createHostFromSystem(_ts, system, options),
   })
 }
 
@@ -50,9 +38,8 @@ export const schemas = { anilist, cytoid }`,
       [`${baseDir}/src/query.ts`]: `import { schemas } from './schemas'
 const doc = schemas.anilist.query('GetAnime').select($ => $.select(['id', 'title']))`,
     }
-    const system = createTestingSystem(files, ts)
-    const parsed = parseTSConfig(ts, `${baseDir}/tsconfig.json`, system)
-    const { manifest } = await extractWithSystem(system, { dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed })
+    const fs = createTestingSystem(files)
+    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: `${baseDir}/tsconfig.json`, fs })
     expect(manifest.operations).toHaveProperty('GetAnime')
     expect(manifest.operations.GetAnime.body).toContain('query GetAnime')
     expect(manifest.operations.GetAnime.body).toContain('id')
@@ -69,9 +56,8 @@ export const schemas = { anilist, cytoid }`,
       [`${baseDir}/src/query.ts`]: `import { schemas } from './schemas'
 const doc = schemas.cytoid.query('GetLevel').select($ => $.select(['id', 'name']))`,
     }
-    const system = createTestingSystem(files, ts)
-    const parsed = parseTSConfig(ts, `${baseDir}/tsconfig.json`, system)
-    const { manifest } = await extractWithSystem(system, { dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed })
+    const fs = createTestingSystem(files)
+    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: `${baseDir}/tsconfig.json`, fs })
     expect(manifest.operations).toHaveProperty('GetLevel')
     expect(manifest.operations.GetLevel.body).toContain('query GetLevel')
   })
@@ -87,9 +73,8 @@ export const schemas = { anilist, cytoid }`,
 const anime = schemas.anilist.query('GetAnime').select($ => $.select(['title']))
 const level = schemas.cytoid.query('GetLevel').select($ => $.select(['name']))`,
     }
-    const system = createTestingSystem(files, ts)
-    const parsed = parseTSConfig(ts, `${baseDir}/tsconfig.json`, system)
-    const { manifest } = await extractWithSystem(system, { dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed })
+    const fs = createTestingSystem(files)
+    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: `${baseDir}/tsconfig.json`, fs })
     expect(manifest.operations).toHaveProperty('GetAnime')
     expect(manifest.operations).toHaveProperty('GetLevel')
   })
@@ -101,9 +86,8 @@ const level = schemas.cytoid.query('GetLevel').select($ => $.select(['name']))`,
 const schemas = { g: createGazania('https://example.com/graphql') }
 const doc = schemas.g.query('InlineObj').select($ => $.select(['id']))`,
     }
-    const system = createTestingSystem(files, ts)
-    const parsed = parseTSConfig(ts, `${baseDir}/tsconfig.json`, system)
-    const { manifest } = await extractWithSystem(system, { dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed })
+    const fs = createTestingSystem(files)
+    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: `${baseDir}/tsconfig.json`, fs })
     expect(manifest.operations).toHaveProperty('InlineObj')
   })
 })
@@ -124,9 +108,8 @@ describe('type-aware extract: name shadowing (local var shadows global)', () => 
       [`${baseDir}/src/query.ts`]: `const schema = { select: (cb: any) => ({ type: 'custom', ...cb() }) }
 const result = schema.select(() => ['field'])`,
     }
-    const system = createTestingSystem(files, ts)
-    const parsed = parseTSConfig(ts, `${baseDir}/tsconfig.json`, system)
-    const { manifest, skipped } = await extractWithSystem(system, { dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed })
+    const fs = createTestingSystem(files)
+    const { manifest, skipped } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: `${baseDir}/tsconfig.json`, fs })
     expect(Object.keys(manifest.operations)).toHaveLength(0)
     expect(Object.keys(manifest.fragments)).toHaveLength(0)
     expect(skipped).toHaveLength(0)
@@ -144,9 +127,8 @@ const result = schema.select(() => ['field'])`,
       ].join('\n'),
       [`${baseDir}/src/query.ts`]: `const doc = schema.query('GlobalQuery').select($ => $.select(['id']))`,
     }
-    const system = createTestingSystem(files, ts)
-    const parsed = parseTSConfig(ts, `${baseDir}/tsconfig.json`, system)
-    const { manifest, skipped } = await extractWithSystem(system, { dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed })
+    const fs = createTestingSystem(files)
+    const { manifest, skipped } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: `${baseDir}/tsconfig.json`, fs })
     expect(manifest.operations).toHaveProperty('GlobalQuery')
     expect(Object.keys(manifest.operations)).toHaveLength(1)
     expect(skipped).toHaveLength(0)
@@ -168,12 +150,12 @@ const result = schema.select(() => ['field'])`,
   const result = schema.select(() => ['field'])
 }`,
     }
-    const system = createTestingSystem(files, ts)
-    const parsed = parseTSConfig(ts, `${baseDir}/tsconfig.json`, system)
-    const { manifest, skipped } = await extractWithSystem(system, {
+    const fs = createTestingSystem(files)
+    const { manifest, skipped } = await extract({
       dir: `${baseDir}/src`,
       hash: sha256,
-      tsconfig: parsed,
+      tsconfig: `${baseDir}/tsconfig.json`,
+      fs,
       ignoreCategories: ['analysis', 'unresolved'],
     })
     expect(manifest.operations).toHaveProperty('RealQuery')

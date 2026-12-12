@@ -6,10 +6,10 @@ import { env, stderr, stdout } from 'node:process'
 import { buildASTSchema, parse } from 'graphql'
 import { extract } from '../extract'
 import { ExtractionError } from '../extract/manifest'
-import { loadTS, parseTSConfig } from '../extract/ts-program'
 import { validateManifest, validateManifestBySchema } from '../extract/validate'
 import { computeSchemaSourceHash } from '../lib/schema-hash'
 import { loadConfig } from './config'
+import { nodeFileSystem } from './extract-node'
 import { resolveSchema } from './loader'
 
 export type { ExtractManifest, ExtractResult, ManifestEntry, SkippedExtraction } from '../extract'
@@ -40,7 +40,7 @@ async function resolveExtractOptions(options: ExtractCommandOptions) {
   }
   const output = options.output !== undefined ? options.output : (config?.extract?.output ?? null)
   const noEmit = options.noEmit ?? config?.extract?.noEmit ?? false
-  const include = options.include ?? config?.extract?.include ?? '**/*.{ts,tsx,js,jsx,vue,svelte}'
+  const include = options.include ?? config?.extract?.include
   const algorithm = options.algorithm ?? config?.extract?.algorithm ?? 'sha256'
   const tsconfig = options.tsconfig ?? config?.extract?.tsconfig ?? 'tsconfig.json'
   const strict = options.strict ?? config?.extract?.strict ?? false
@@ -68,13 +68,14 @@ export async function runExtract(options: ExtractCommandOptions): Promise<void> 
 
   let manifest
   try {
-    const ts = await loadTS()
-    const parsed = parseTSConfig(ts, tsconfigPath, ts.sys)
     const hash = (body: string) => {
       const hex = createHash(algorithm).update(body).digest('hex')
       return `${algorithm}:${hex}`
     }
-    const result = await extract({ dir: scanDir, include, hash, tsconfig: parsed, ignoreCategories, basePath: cwd, logger: { debug: env.GAZANIA_DEBUG === '1' ? (msg: any) => stderr.write(`${msg}\n`) : () => {}, warn: (msg: any) => stderr.write(`${msg}\n`), error: (msg: any) => stderr.write(`${msg}\n`) } })
+    // Pass the tsconfig PATH, not a pre-parsed config: under TypeScript 7
+    // the `typescript` entry has no `ts.sys` to pre-parse with, and only
+    // the path form lets the driver detect tsconfig content mappers.
+    const result = await extract({ dir: scanDir, include, hash, tsconfig: tsconfigPath, ignoreCategories, basePath: cwd, fs: nodeFileSystem, logger: { debug: env.GAZANIA_DEBUG === '1' ? (msg: any) => stderr.write(`${msg}\n`) : () => {}, warn: (msg: any) => stderr.write(`${msg}\n`), error: (msg: any) => stderr.write(`${msg}\n`) } })
     manifest = result.manifest
   }
   catch (err) {
@@ -214,9 +215,8 @@ if (import.meta.vitest) {
           target: 'esnext',
           module: 'esnext',
           moduleResolution: 'bundler',
-          baseUrl: resolve(getCwd()),
           paths: {
-            gazania: ['src/index.ts'],
+            gazania: [resolve(getCwd(), 'src/index.ts')],
           },
         },
         include: ['src'],

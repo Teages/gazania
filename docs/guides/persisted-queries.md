@@ -16,6 +16,8 @@ Gazania defaults to `tsconfig.json` in the config file's directory (or current d
 
 By default this scans `src/` and outputs the manifest to stdout. Use `--output <path>` to write to a file.
 
+Extraction runs on the TypeScript 7.1+ native compiler. Install `typescript` >= 7.1, or keep TypeScript 6.x and add `@typescript/native` >= 7.1 — Gazania loads `typescript/sync` first and falls back to `@typescript/native/sync`.
+
 ## Manifest format
 
 ```json
@@ -110,7 +112,7 @@ gazania extract [options]
 Options:
   -d, --dir <path>       Directory to scan (default: src)
   -o, --output <path>    Output manifest file path, use - for stdout (default: stdout)
-  --include <glob>       File glob pattern to include (default: **/*.{ts,tsx,js,jsx,vue,svelte})
+  --include <glob>       File glob pattern to include (default: **/*.{ts,tsx,js,jsx} + tsconfig contentMappers)
   --algorithm <alg>      Hash algorithm (default: sha256)
   --tsconfig <path>      Path to tsconfig.json (default: tsconfig.json)
   -c, --config <path>    Path to config file
@@ -198,6 +200,6 @@ Each client has a different mechanism for persisted queries. Consult your client
 
 - **Type-aware detection**: The extractor uses type-aware detection to identify Gazania builders by their type (via the `~isGazania` marker). This means re-exported, aliased, and factory-created builders (`import { g } from './utils'`, `const g = createGazania()`) are all detected correctly.
 - **Static analysis only**: The extractor evaluates builders with static analysis. When a Gazania call cannot be statically evaluated (e.g., unresolved references, runtime-dependent values, circular partials), extraction fails by default. Use `--ignore-*` flags to suppress specific failure categories and allow extraction to continue.
-- **Vue and Svelte**: `.vue` and `.svelte` files are supported. The extractor parses each `<script>` block (including `<script setup>` and `<script context="module">`) separately and treats them as independent JS/TS modules.
+- **Framework files via content mappers**: Non-JS/TS sources are extracted through TypeScript's `contentMappers`. Register a mapper in your `tsconfig.json` and Gazania scans mapper-produced modules at their original paths — for example `vize` for `.vue`, `@astrojs/ts-content-mapper` for `.astro`, and `mdx-content-mapper` for `.mdx`. Files with mapper extensions are included automatically, and manifest locations point back into the original file. This needs TypeScript >= 7.1, or TypeScript 6 with `@typescript/native` >= 7.1.
 - **Anonymous operations**: Unnamed operations receive an auto-generated key based on the first 8 hex characters of their hash (e.g. `Anonymous_a1b2c3d4`).
 - **Duplicate names**: If the same operation or fragment name is defined in multiple places with different bodies, extraction fails with an error. If the bodies (and `schemaHash`, when present) are identical, all source locations are merged into `locs`.

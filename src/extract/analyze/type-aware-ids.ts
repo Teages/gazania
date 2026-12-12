@@ -1,8 +1,8 @@
-import type ts from 'typescript'
+import type { CompilerProgram, ExtractChecker, ExtractNode, ExtractSourceFile, ExtractSyntaxKinds, ExtractType } from '../compiler/types'
 
 function hasGazaniaMarker(
-  checker: ts.TypeChecker,
-  type: ts.Type,
+  checker: ExtractChecker,
+  type: ExtractType,
 ): boolean {
   return !!checker.getPropertyOfType(type, '~isGazania')
 }
@@ -10,56 +10,88 @@ function hasGazaniaMarker(
 /**
  * Walk a TS SourceFile and collect identifier names whose type carries
  * the ~isGazania marker. Uses the TypeChecker — no string matching.
+ * Node kinds come from the active driver's SyntaxKind; structure is read
+ * through traversal only (native program nodes carry no per-kind
+ * properties).
  */
 export function collectBuilderNamesByType(
-  ts: typeof import('typescript'),
-  program: ts.Program,
-  checker: ts.TypeChecker,
-  sourceFile: ts.SourceFile,
+  syntax: ExtractSyntaxKinds,
+  checker: ExtractChecker,
+  sourceFile: ExtractSourceFile,
 ): { builderNames: string[], namespace: string | undefined } {
   const builderNames = new Set<string>()
   let namespace: string | undefined
 
-  function visit(node: ts.Node): void {
-    if (ts.isImportDeclaration(node)) {
-      const clause = node.importClause
-      if (clause?.namedBindings) {
-        if (ts.isNamespaceImport(clause.namedBindings)) {
-          detectNamespace(node, clause.namedBindings)
+  function visit(node: ExtractNode): void {
+    if (node.kind === syntax.ImportDeclaration) {
+      let clause: ExtractNode | undefined
+      let moduleSpecifier: ExtractNode | undefined
+      node.forEachChild((child) => {
+        if (child.kind === syntax.ImportClause) {
+          clause = child
         }
-        else if (ts.isNamedImports(clause.namedBindings)) {
-          for (const spec of clause.namedBindings.elements) {
-            detectImportSpecifier(spec)
+        else if (child.kind === syntax.StringLiteral) {
+          moduleSpecifier = child
+        }
+      })
+      if (clause) {
+        clause.forEachChild((binding) => {
+          if (binding.kind === syntax.NamespaceImport) {
+            binding.forEachChild((id) => {
+              if (id.kind === syntax.Identifier) {
+                detectNamespace(moduleSpecifier, id.text ?? '')
+              }
+            })
           }
-        }
+          else if (binding.kind === syntax.NamedImports) {
+            binding.forEachChild((element) => {
+              if (element.kind === syntax.ImportSpecifier) {
+                // Children of `a as b` are [a, b]; the local name is the last
+                // identifier.
+                let nameNode: ExtractNode | undefined
+                element.forEachChild((id) => {
+                  if (id.kind === syntax.Identifier) {
+                    nameNode = id
+                  }
+                })
+                if (nameNode) {
+                  detectImportSpecifier(nameNode)
+                }
+              }
+            })
+          }
+        })
       }
       return
     }
 
-    if (ts.isVariableDeclaration(node)) {
+    if (node.kind === syntax.VariableDeclaration) {
       detectVariableDeclaration(node)
     }
 
-    ts.forEachChild(node, visit)
+    node.forEachChild(visit)
   }
 
-  function detectImportSpecifier(spec: ts.ImportSpecifier): void {
-    const type = checker.getTypeAtLocation(spec.name)
+  function detectImportSpecifier(nameNode: ExtractNode): void {
+    const name = nameNode.text
+    if (name === undefined) {
+      return
+    }
+    const type = checker.getTypeAtLocation(nameNode)
     if (hasGazaniaMarker(checker, type)) {
-      builderNames.add(spec.name.text)
+      builderNames.add(name)
     }
   }
 
   function detectNamespace(
-    importDecl: ts.ImportDeclaration,
-    nsNode: ts.NamespaceImport,
+    moduleSpecifier: ExtractNode | undefined,
+    namespaceName: string,
   ): void {
-    const spec = importDecl.moduleSpecifier
-    if (!ts.isStringLiteral(spec)) {
+    if (!moduleSpecifier || moduleSpecifier.kind !== syntax.StringLiteral) {
       return
     }
 
-    const moduleSymbol = checker.getSymbolAtLocation(spec)
+    const moduleSymbol = checker.getSymbolAtLocation(moduleSpecifier)
     if (!moduleSymbol) {
       return
     }
@@ -67,210 +99,48 @@ export function collectBuilderNamesByType(
     const exports = checker.getExportsOfModule(moduleSymbol)
     for (const exp of exports) {
       if (hasGazaniaMarker(checker, checker.getTypeOfSymbol(exp))) {
-        namespace = nsNode.name.text
+        namespace = namespaceName
         break
       }
     }
   }
 
-  function detectVariableDeclaration(node: ts.VariableDeclaration): void {
-    if (!ts.isIdentifier(node.name)) {
+  function detectVariableDeclaration(node: ExtractNode): void {
+    // Children are [name, initializer?] — destructuring names have no text
+    // and are skipped.
+    let nameNode: ExtractNode | undefined
+    let initializer: ExtractNode | undefined
+    node.forEachChild((child) => {
+      if (!nameNode) {
+        nameNode = child
+      }
+      else if (!initializer) {
+        initializer = child
+      }
+    })
+    const name = nameNode?.text
+    if (nameNode === undefined || name === undefined) {
       return
     }
-    const name = node.name.text
-    const type = node.initializer
-      ? checker.getTypeAtLocation(node.initializer)
-      : checker.getTypeAtLocation(node.name)
+    const type = initializer
+      ? checker.getTypeAtLocation(initializer)
+      : checker.getTypeAtLocation(nameNode)
     if (hasGazaniaMarker(checker, type)) {
       builderNames.add(name)
     }
   }
 
-  ts.forEachChild(sourceFile, visit)
+  sourceFile.forEachChild(visit)
   return { builderNames: Array.from(builderNames), namespace }
 }
 
 export function collectBuilderNamesForFile(
-  ts: typeof import('typescript'),
-  program: ts.Program,
-  checker: ts.TypeChecker,
+  program: CompilerProgram,
   filePath: string,
 ): { builderNames: string[], namespace: string | undefined } {
   const sourceFile = program.getSourceFile(filePath)
   if (!sourceFile) {
     return { builderNames: [], namespace: undefined }
   }
-  return collectBuilderNamesByType(ts, program, checker, sourceFile)
-}
-
-if (import.meta.vitest) {
-  const { describe, it, expect } = import.meta.vitest
-
-  describe('type-aware-ids', async () => {
-    const ts = await import('typescript').then(m => ('default' in m ? m.default : m) as typeof import('typescript'))
-    const { createTypeCheckerProgram, loadTS, parseTSConfig } = await import('../ts-program')
-    const { createTestingSystem } = await import('../../../test/utils/vfs')
-
-    const tsInstance = await loadTS()
-    const projectRoot = tsInstance.sys.resolvePath(tsInstance.sys.getCurrentDirectory())
-
-    function setupFixture(
-      dir: string,
-      code: string,
-    ) {
-      const files: Record<string, string> = {
-        [`${dir}/test.ts`]: code,
-        [`${dir}/tsconfig.json`]: JSON.stringify({
-          compilerOptions: {
-            target: 'esnext',
-            module: 'esnext',
-            moduleResolution: 'bundler',
-            baseUrl: projectRoot,
-            paths: {
-              gazania: ['src/index.ts'],
-            },
-          },
-          files: ['test.ts'],
-        }),
-      }
-      return files
-    }
-
-    async function getTypeChecker(
-      dir: string,
-      code: string,
-    ): Promise<{ program: ts.Program, checker: ts.TypeChecker, sourceFile: ts.SourceFile }> {
-      const tsInstance = await loadTS()
-      const files = setupFixture(dir, code)
-      const system = createTestingSystem(files, tsInstance)
-      const parsed = parseTSConfig(tsInstance, `${dir}/tsconfig.json`, system)
-      const { program, checker } = createTypeCheckerProgram(tsInstance, parsed, system)
-      const sourceFile = program.getSourceFile(`${dir}/test.ts`)!
-      return { program, checker, sourceFile }
-    }
-
-    describe('collectBuilderNamesByType', () => {
-      it('detects direct gazania import', async () => {
-        const { program, checker, sourceFile } = await getTypeChecker(
-          '/vfs/type-aware',
-          `import { gazania } from 'gazania'\n`,
-        )
-        const result = collectBuilderNamesByType(ts, program, checker, sourceFile)
-        expect(result.builderNames).toEqual(['gazania'])
-        expect(result.namespace).toBeUndefined()
-      })
-
-      it('detects aliased import', async () => {
-        const { program, checker, sourceFile } = await getTypeChecker(
-          '/vfs/type-aware',
-          `import { gazania as g } from 'gazania'\n`,
-        )
-        const result = collectBuilderNamesByType(ts, program, checker, sourceFile)
-        expect(result.builderNames).toEqual(['g'])
-      })
-
-      it('detects variable from createGazania()', async () => {
-        const { program, checker, sourceFile } = await getTypeChecker(
-          '/vfs/type-aware',
-          `import { createGazania } from 'gazania'\nconst g = createGazania()\n`,
-        )
-        const result = collectBuilderNamesByType(ts, program, checker, sourceFile)
-        expect(result.builderNames).toContain('g')
-      })
-
-      it('detects namespace import', async () => {
-        const { program, checker, sourceFile } = await getTypeChecker(
-          '/vfs/type-aware',
-          `import * as ns from 'gazania'\n`,
-        )
-        const result = collectBuilderNamesByType(ts, program, checker, sourceFile)
-        expect(result.namespace).toBe('ns')
-        expect(result.builderNames).toEqual([])
-      })
-
-      it('ignores non-gazania variables', async () => {
-        const { program, checker, sourceFile } = await getTypeChecker(
-          '/vfs/type-aware',
-          `const notGazania = { query: () => {} }\n`,
-        )
-        const result = collectBuilderNamesByType(ts, program, checker, sourceFile)
-        expect(result.builderNames).toEqual([])
-        expect(result.namespace).toBeUndefined()
-      })
-
-      it('ignores non-gazania imports', async () => {
-        const { program, checker, sourceFile } = await getTypeChecker(
-          '/vfs/type-aware',
-          `import { something } from 'other'\n`,
-        )
-        const result = collectBuilderNamesByType(ts, program, checker, sourceFile)
-        expect(result.builderNames).toEqual([])
-        expect(result.namespace).toBeUndefined()
-      })
-
-      it('detects factory call with aliased import', async () => {
-        const { program, checker, sourceFile } = await getTypeChecker(
-          '/vfs/type-aware',
-          `import { createGazania as init } from 'gazania'\nconst g = init()\n`,
-        )
-        const result = collectBuilderNamesByType(ts, program, checker, sourceFile)
-        expect(result.builderNames).toContain('g')
-      })
-
-      it('only detects gazania names from mixed imports', async () => {
-        const { program, checker, sourceFile } = await getTypeChecker(
-          '/vfs/type-aware',
-          `import { gazania, something } from 'gazania'\nimport { other } from 'other-lib'\n`,
-        )
-        const result = collectBuilderNamesByType(ts, program, checker, sourceFile)
-        expect(result.builderNames).toEqual(['gazania'])
-        expect(result.namespace).toBeUndefined()
-      })
-
-      it('detects re-exported gazania import', async () => {
-        const dir = '/vfs/type-aware'
-        const tsInstance = await loadTS()
-        const system = createTestingSystem({
-          [`${dir}/utils.ts`]: `export { gazania } from 'gazania'\n`,
-          [`${dir}/test.ts`]: `import { gazania } from './utils'\n`,
-          [`${dir}/tsconfig.json`]: JSON.stringify({
-            compilerOptions: {
-              target: 'esnext',
-              module: 'esnext',
-              moduleResolution: 'bundler',
-              baseUrl: projectRoot,
-              paths: {
-                gazania: ['src/index.ts'],
-              },
-            },
-            files: ['test.ts', 'utils.ts'],
-          }),
-        }, tsInstance)
-
-        const parsed = parseTSConfig(tsInstance, `${dir}/tsconfig.json`, system)
-        const { program, checker } = createTypeCheckerProgram(tsInstance, parsed, system)
-        const sourceFile = program.getSourceFile(`${dir}/test.ts`)!
-        const result = collectBuilderNamesByType(ts, program, checker, sourceFile)
-        expect(result.builderNames).toEqual(['gazania'])
-      })
-    })
-
-    describe('collectBuilderNamesForFile', () => {
-      it('returns empty for missing file', async () => {
-        const tsInstance = await loadTS()
-        const system = createTestingSystem({
-          '/vfs/tsconfig.json': JSON.stringify({
-            compilerOptions: { target: 'esnext', module: 'esnext', moduleResolution: 'bundler', strict: true },
-            files: ['/vfs/a.ts'],
-          }),
-          '/vfs/a.ts': 'export const x = 1',
-        }, tsInstance)
-        const parsed = parseTSConfig(tsInstance, '/vfs/tsconfig.json', system)
-        const { program, checker } = createTypeCheckerProgram(tsInstance, parsed, system)
-        const result = collectBuilderNamesForFile(ts, program, checker, '/nonexistent/file.ts')
-        expect(result.builderNames).toEqual([])
-        expect(result.namespace).toBeUndefined()
-      })
-    })
-  })
+  return collectBuilderNamesByType(program.syntax, program.checker, sourceFile)
 }

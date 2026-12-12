@@ -21,8 +21,21 @@ export default defineBuildConfig({
         'src/index.ts',
         'src/codegen/index.ts',
         'src/cli/index.ts',
+        'src/cli/extract-node.ts',
         'src/extract/index.ts',
         'src/config.ts',
+      ],
+      dts: {
+        build: true,
+      },
+      rolldown: rolldownConfig,
+    },
+    {
+      // Built separately so the codegen declaration entry stays standalone.
+      type: 'bundle',
+      input: [
+        'src/content-mapper/index.ts',
+        'src/content-mapper/bin.ts',
       ],
       dts: {
         build: true,

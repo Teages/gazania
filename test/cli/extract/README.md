@@ -16,7 +16,9 @@ pnpm generate
 
 ### 2. Write queries
 
-This example defines the query in `src/index.ts` and reuses the same operation in `src/index.vue`, `src/react.tsx`, and `src/index.svelte`.
+This example defines the query in `src/index.ts` and reuses the same operation in `src/index.vue` and `src/react.tsx`.
+
+`.vue` files are handled by a content mapper declared in `tsconfig.json` (`"contentMappers": [{ "package": "vize", "extensions": [".vue"] }]`) — Gazania itself only parses JS/TS, so non-JS/TS extensions need a mapper or they are skipped.
 
 ```ts
 import { createGazania } from 'gazania'

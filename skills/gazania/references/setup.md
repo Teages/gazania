@@ -3,7 +3,8 @@
 ## Requirements
 
 - Node.js >= 22.12.0
-- TypeScript >= 5.0
+- TypeScript >= 5.0 for the builder and codegen
+- TypeScript >= 7.1 for extraction (`gazania extract`) and `.graphqls` schema files — either `typescript` >= 7.1, or `typescript` 6.x plus `@typescript/native` >= 7.1
 
 ## Install
 
@@ -114,6 +115,27 @@ export default defineConfig({
   ],
 })
 ```
+
+### Type the schema in place (TypeScript >= 7.1)
+
+Instead of generating a schema file, register Gazania's content mapper and import the schema type straight from a `.graphqls` file:
+
+```json
+{
+  "contentMappers": [
+    { "package": "gazania", "extensions": [".graphqls"] }
+  ]
+}
+```
+
+```ts
+import type { Schema } from './schema.graphqls'
+import { createGazania } from 'gazania'
+
+const gazania = createGazania({} as Schema)
+```
+
+Custom scalars go on the mapper entry: `"options": { "scalars": { "DateTime": "string" } }`. The compiler runs the mapper as an external process, so CLI builds need `--runExternalCode`. On TypeScript 6.x, keep `typescript` at 6 and install `@typescript/native` >= 7.1 so the native compiler is available; without a 7.1 compiler, fall back to `gazania generate`.
 
 ## Initialize the builder
 

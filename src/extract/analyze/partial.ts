@@ -1,4 +1,5 @@
 import type { Program } from 'estree'
+import type { ExtractChecker } from '../compiler/types'
 import type { TypeContext } from './chain'
 import type { StaticPartialDef } from './types'
 import { walkAST } from '../walk'
@@ -102,7 +103,7 @@ export function findUnresolvedSpreadRef(
 
 export function detectCircularPartialRefs(
   partialDefs: Map<string, StaticPartialDef>,
-  checker?: import('typescript').TypeChecker,
+  checker?: ExtractChecker,
 ): Map<string, string> {
   const cycles = new Map<string, string>()
   // Track canonical cycle signatures to deduplicate the same cycle found
@@ -171,11 +172,11 @@ if (import.meta.vitest) {
   const { describe, it, expect } = import.meta.vitest
 
   describe('partial-resolver: same-file partial/section resolution', async () => {
-    const { parse } = await import('@typescript-eslint/typescript-estree')
+    const { parseSource } = await import('../parse')
     const { collectImports } = await import('./imports')
 
     async function parseCode(code: string) {
-      return parse(code, { range: true }) as any
+      return parseSource(code) as any
     }
 
     it('7. collectPartialDefs returns empty map when no partials', async () => {

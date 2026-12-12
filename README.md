@@ -19,6 +19,8 @@ Generate types from your schema:
 npx gazania generate --schema https://api.example.com/graphql --output src/schema.ts
 ```
 
+Or, on TypeScript 7.1+, type a `.graphqls` schema file in place with the built-in content mapper — no generation step. See [Schema Files](https://gazania.teages.dev/guides/schema-files).
+
 Build typed queries:
 
 ```ts

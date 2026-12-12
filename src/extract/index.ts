@@ -1,15 +1,12 @@
+import type { ExtractFS } from './compiler/types'
 import type { ExtractResult, HashFn, SkippedExtractionCategory } from './manifest'
-import type { TypeCheckerProgram } from './ts-program'
 import { staticExtractCrossFile } from './analyze/pipeline'
+import { loadCompiler } from './compiler'
 import { findFiles } from './files'
 import { ExtractionError } from './manifest'
-import { createSvelteCompiler, createVueCompiler } from './sfc'
-import { adaptToSystem, loadTS } from './ts-program'
 
+export type { ExtractFS, ExtractSystem } from './compiler/types'
 export type { ExtractManifest, ExtractResult, FragmentMode, FragmentSourceLoc, HashFn, ManifestEntry, ManifestFragmentEntry, SkippedExtraction, SourceLoc } from './manifest'
-export type { CreateHostFn, ExtractFS } from './ts-program'
-export type { TypeCheckerProgram } from './ts-program'
-export { parseTSConfig } from './ts-program'
 export type { ValidationError, ValidationWarning } from './validate'
 export { validateManifest, validateManifestBySchema } from './validate'
 
@@ -22,15 +19,19 @@ export interface ExtractLogger {
 export interface ExtractOptions {
   /** Absolute path to directory to scan for source files. */
   dir: string
-  /** Glob pattern for files to include. Defaults to `"**\/*.{ts,tsx,js,jsx,vue,svelte}"`. */
+  /**
+   * Glob pattern for files to include.
+   * Defaults to JS/TS files (`**\/*.{ts,tsx,js,jsx}`) plus any extensions
+   * declared under `contentMappers` in `tsconfig`.
+   */
   include?: string
   /** Hash function for computing operation identifiers. */
   hash: HashFn
   /**
-   * Parsed TypeScript configuration for cross-file partial/section resolution.
-   * Use `parseTSConfig()` to create this from a tsconfig.json path.
+   * Path to `tsconfig.json` for cross-file resolution, type-aware detection,
+   * and TypeScript 7.1+ `contentMappers` discovery.
    */
-  tsconfig: import('typescript').ParsedCommandLine
+  tsconfig: string
   /**
    * Categories of skipped extractions to ignore (suppress from throwing).
    * By default, any skipped extraction causes extract() to throw ExtractionError.
@@ -39,22 +40,13 @@ export interface ExtractOptions {
   logger?: ExtractLogger
   /**
    * File-system interface for all file operations during extraction.
-   * Defaults to `ts.sys` (Node.js real filesystem).
+   * The core is environment-agnostic — inject your runtime's filesystem.
+   * Node.js ships one via `gazania/extract/node`.
    *
    * All methods must be synchronous. For async environments, preload
    * files into an in-memory implementation before calling `extract()`.
    */
-  fs?: import('./ts-program').ExtractFS
-  /**
-   * Override the default CompilerHost construction.
-   * Receives the resolved `ts.System` (assembled from `fs` + `ts.sys` defaults)
-   * and the parsed compiler options from tsconfig.
-   *
-   * Use this for advanced scenarios like custom module resolution,
-   * SourceFile caching, or integrating with existing TS service instances.
-   */
-  createHost?: import('./ts-program').CreateHostFn
-  program?: TypeCheckerProgram
+  fs: ExtractFS
   /**
    * Base directory used to relativize file paths in manifest output.
    * When provided, all `loc.file` and `SkippedExtraction.file` paths in the
@@ -67,79 +59,65 @@ export interface ExtractOptions {
 /**
  * Scan source files for Gazania operations and return a persisted-query manifest.
  *
- * Files are processed in dependency order using TypeScript module resolution
- * so that partial definitions are propagated between files via static AST
- * analysis combined with TypeChecker-based builder name detection.
+ * Powered by the TypeScript 7.1+ native compiler client API (`typescript/sync`
+ * or `@typescript/native/sync`). Non-JS/TS languages (such as `.vue`, `.astro`,
+ * `.mdx`) are handled through `tsconfig.json` `contentMappers`.
  *
  * @example
  * ```ts
- * import { extract, parseTSConfig } from 'gazania/extract'
- * import ts from 'typescript'
+ * import { extract } from 'gazania/extract'
+ * import { nodeFileSystem } from 'gazania/extract/node'
  *
- * const parsed = parseTSConfig(ts, 'tsconfig.json', ts.sys)
- * const { manifest } = await extract({ dir: '/project/src', tsconfig: parsed, hash })
+ * const { manifest } = await extract({
+ *   dir: '/project/src',
+ *   tsconfig: '/project/tsconfig.json',
+ *   hash,
+ *   fs: nodeFileSystem,
+ * })
  * ```
  */
 export async function extract(options: ExtractOptions): Promise<ExtractResult> {
   const {
     dir,
-    include = '**/*.{ts,tsx,js,jsx,vue,svelte}',
+    include,
     hash,
     tsconfig,
     ignoreCategories = [],
     logger,
     fs,
-    createHost: createHostFn,
-    program: prebuiltProgram,
     basePath,
   } = options
 
   if (!tsconfig) {
-    throw new Error('tsconfig is required for extraction. Provide it via extract({ tsconfig: parsed }) or CLI flag --tsconfig.')
+    throw new Error('tsconfig is required for extraction. Provide a path via extract({ tsconfig }) or CLI flag --tsconfig.')
   }
 
-  const ts = await loadTS()
-  const system = fs ? adaptToSystem(fs, ts) : ts.sys
-  const files = findFiles(dir, include, system)
+  const driver = await loadCompiler()
+  // The native driver owns a compiler server process; release it on every
+  // exit path — success, skipped extractions, and errors alike.
+  try {
+    const system = driver.systemFromFS(fs)
+    const parsedTsconfig = driver.parseTSConfig(tsconfig, system)
+    const files = findFiles(dir, include, system, parsedTsconfig.contentMapperExtensions)
 
-  const compilers: import('./sfc').SFCCompiler[] = []
+    const result = staticExtractCrossFile(files, {
+      tsconfig: parsedTsconfig,
+      driver,
+      hash,
+      logger,
+      system,
+      basePath: basePath ?? dir,
+    })
 
-  if (files.some(f => f.endsWith('.vue'))) {
-    const vueCompiler = await createVueCompiler()
-    if (vueCompiler) {
-      compilers.push(vueCompiler)
+    const unignoredSkipped = result.skipped.filter(s => !ignoreCategories.includes(s.category))
+
+    if (unignoredSkipped.length > 0) {
+      throw new ExtractionError(unignoredSkipped)
     }
-    else {
-      logger?.warn('Vue compiler not found. .vue files will be skipped. Install "vue" to enable extraction from Vue SFCs.')
-    }
+
+    return result
   }
-  if (files.some(f => f.endsWith('.svelte'))) {
-    const svelteCompiler = await createSvelteCompiler()
-    if (svelteCompiler) {
-      compilers.push(svelteCompiler)
-    }
-    else {
-      logger?.warn('Svelte compiler not found. .svelte files will be skipped. Install "svelte2tsx" to enable extraction from Svelte components.')
-    }
+  finally {
+    driver.disposeServer()
   }
-
-  const result = staticExtractCrossFile(files, {
-    tsconfig,
-    hash,
-    logger,
-    system,
-    createHost: createHostFn,
-    ts,
-    compilers,
-    program: prebuiltProgram,
-    basePath: basePath ?? dir,
-  })
-
-  const unignoredSkipped = result.skipped.filter(s => !ignoreCategories.includes(s.category))
-
-  if (unignoredSkipped.length > 0) {
-    throw new ExtractionError(unignoredSkipped)
-  }
-
-  return result
 }
