@@ -25,7 +25,14 @@ bun install gazania
 ## Requirements
 
 - **Node.js** >= 22.12.0
-- **TypeScript** >= 5.0 (recommended)
+- **TypeScript** ^5.0, ^6.0, or >= 7.1
+
+The core builder and codegen work on TypeScript ^5.0, ^6.0, and >= 7.1. Two features need the TypeScript 7.1 native compiler:
+
+- **Persisted-query extraction** — the `gazania extract` CLI and the `gazania/extract` API.
+- **`.graphqls` schema files** — typing a schema in place through Gazania's content mapper.
+
+Both load the native sync client API from `typescript/sync`. If your project stays on TypeScript 6.x, install `@typescript/native` >= 7.1 next to it instead: Gazania falls back to `@typescript/native/sync` and runs the native compiler alongside your TypeScript 6 toolchain.
 
 ## Generate schema types
 
@@ -81,3 +88,7 @@ import { createGazania } from 'gazania'
 
 const gazania = createGazania({} as Schema)
 ```
+
+### Skipping generation entirely
+
+On TypeScript 7.1+, schema types can also be produced on the fly from a `.graphqls` file, skipping the generate step. See [Schema Files](/guides/schema-files).

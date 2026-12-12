@@ -87,19 +87,19 @@ export type Values<T> = T[keyof T]
  * @see https://github.com/microsoft/TypeScript/issues/12936#issuecomment-2088768988
  */
 export type Exact<Shape, T extends Shape>
-  = Shape extends (...args: any) => any
+  = [Shape] extends [(...args: any) => any]
     ? ExactFunction<Shape, T>
-    : Shape extends [...infer ItemShapes extends Array<string>, infer FollowShape extends Record<string, any>]
-      ? T extends Array<string>
-        ? T[number] extends ItemShapes[number]
-          ? T
-          : never
-        : T extends [...infer Items extends ItemShapes, infer Follow extends FollowShape]
-          ? [...Items, ExactRecord<FollowShape, Follow>]
-          : never
-      : Shape extends Record<string, any>
-        ? ExactRecord<Shape, T>
-        : T
+    : [Shape] extends [[...infer ItemShapes extends Array<string>, infer FollowShape extends Record<string, any>]]
+        ? T extends Array<string>
+          ? T[number] extends ItemShapes[number]
+            ? T
+            : never
+          : T extends [...infer Items extends ItemShapes, infer Follow extends FollowShape]
+            ? [...Items, ExactRecord<FollowShape, Follow>]
+            : never
+        : [Shape] extends [Record<string, any>]
+            ? ExactRecord<Shape, T>
+            : T
 type ExactFunction<Shape extends (...args: any) => any, T extends Shape>
   = Shape extends (...args: any) => infer RetShape
     ? T extends (...args: infer Args) => (infer Ret extends RetShape)

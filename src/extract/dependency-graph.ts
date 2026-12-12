@@ -1,5 +1,5 @@
 import type { Node, Program } from 'estree'
-import type { ModuleResolver } from './ts-program'
+import type { ModuleResolver } from './compiler/types'
 import { walkAST } from './walk'
 
 const GAZANIA_SPECIFIERS = new Set(['gazania'])

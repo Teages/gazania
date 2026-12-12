@@ -1,11 +1,11 @@
 import type { StaticBuilderChain, StaticDirectiveDef } from '../../../src/extract/analyze/types'
 import type { DocumentNode } from '../../../src/lib/graphql'
 import type { DirectiveInput } from '../../../src/runtime/directive'
-import { parse } from '@typescript-eslint/typescript-estree'
 import { describe, expect, it } from 'vitest'
 import { analyzeBuilderChain, isGazaniaSelectCall } from '../../../src/extract/analyze/chain'
 import { collectImports } from '../../../src/extract/analyze/imports'
 import { interpretSelectCallback } from '../../../src/extract/analyze/selection'
+import { parseSource } from '../../../src/extract/parse'
 import { walkAST } from '../../../src/extract/walk'
 import { Kind, OperationTypeNode } from '../../../src/lib/graphql'
 import { createDocumentNodeContext } from '../../../src/runtime/context'
@@ -74,7 +74,7 @@ function interpretDirectiveCallback(def: StaticDirectiveDef): DirectiveInput[] {
  * interpret selections → construct DocumentNode[].
  */
 function staticExtract(code: string, filePath?: string): DocumentNode[] {
-  const ast = parse(code, { range: true, filePath: filePath ?? 'test.js' }) as any
+  const ast = parseSource(code, { filePath: filePath ?? 'test.js' }) as any
   const contextMap: Record<string, unknown> = {}
   const { builderNames, namespace } = collectImports(ast, contextMap)
 

@@ -429,15 +429,15 @@ if (import.meta.vitest) {
   const { describe, it, expect } = import.meta.vitest
 
   async function parseExpr(code: string): Promise<any> {
-    const { parse } = await import('@typescript-eslint/typescript-estree')
-    const ast = parse(`(${code})`, { range: true }) as any
+    const { parseSource } = await import('../parse')
+    const ast = parseSource(`(${code})`) as any
     const node = ast.body[0].expression
     return node.type === 'ParenthesizedExpression' ? node.expression : node
   }
 
   async function _parseStatement(code: string): Promise<any> {
-    const { parse } = await import('@typescript-eslint/typescript-estree')
-    const ast = parse(code, { range: true, filePath: 'test.ts' }) as any
+    const { parseSource } = await import('../parse')
+    const ast = parseSource(code, { filePath: 'test.ts' }) as any
     return ast.body[0]
   }
 
@@ -504,6 +504,9 @@ if (import.meta.vitest) {
           isStringLiteral: () => true,
           value: fragmentName,
         }),
+        getSymbolAtLocation: () => undefined,
+        getExportsOfModule: () => [],
+        stringPropertyOf: (_t: any, name: string) => (name === ' $fragmentName' ? fragmentName : null),
       } as any,
       nodeMap,
       builderNames: [],

@@ -41,7 +41,7 @@ Options:
   -d, --dir <path>       Directory to scan (required, or set extract.dir in config)
   -o, --output <path>    Output manifest file path (default: stdout). Use '-' for explicit stdout.
   -c, --config <path>    Path to config file
-  --include <glob>       File glob pattern to include (default: **/*.{ts,tsx,js,jsx,vue,svelte})
+  --include <glob>       File glob pattern to include (default: **/*.{ts,tsx,js,jsx} + tsconfig contentMappers)
   --algorithm <alg>      Hash algorithm (default: sha256)
   --tsconfig <path>      Path to tsconfig.json (default: tsconfig.json)
   --silent               Suppress output

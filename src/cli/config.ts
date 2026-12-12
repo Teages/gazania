@@ -33,7 +33,7 @@ export interface ExtractConfig {
   dir?: string
   /** Output manifest file path. Default: `null` (stdout). Use `'-'` for explicit stdout. */
   output?: string | null
-  /** File glob pattern to include. Default: `'**\/*.{ts,tsx,js,jsx,vue,svelte}'` */
+  /** File glob pattern to include. Default: JS/TS files (`**\/*.{ts,tsx,js,jsx}`) plus tsconfig `contentMappers` extensions */
   include?: string
   /** Hash algorithm for operation identifiers. Default: `'sha256'` */
   algorithm?: string

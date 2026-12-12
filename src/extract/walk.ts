@@ -1,7 +1,6 @@
 import type { Node } from 'estree'
 
-// TSESTree (typescript-estree) provides `range: [start, end]` instead of
-// separate `start`/`end` properties when `range: true` is set.
+// ESTree nodes produced with `range: true` carry `range: [start, end]`.
 export type NodeWithPosition = Node & { range: [number, number] }
 
 /**
@@ -31,8 +30,8 @@ if (import.meta.vitest) {
   const { describe, it, expect } = import.meta.vitest
 
   async function parseCode(code: string) {
-    const { parse } = await import('@typescript-eslint/typescript-estree')
-    return parse(code, { range: true }) as any
+    const { parseSource } = await import('./parse')
+    return parseSource(code) as any
   }
 
   describe('walkAST', () => {

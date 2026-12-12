@@ -84,7 +84,7 @@ export default defineConfig({
 |---|---|---|---|
 | `dir` | `string` | `'src'` | Directory to scan |
 | `output` | `string \| null` | `null` (stdout) | Output manifest file path |
-| `include` | `string` | `'**/*.{ts,tsx,js,jsx,vue,svelte}'` | File glob pattern |
+| `include` | `string` | `'**/*.{ts,tsx,js,jsx}'` + tsconfig `contentMappers` | File glob pattern |
 | `algorithm` | `string` | `'sha256'` | Hash algorithm |
 | `tsconfig` | `string` | `'tsconfig.json'` | Path to tsconfig.json |
 | `strict` | `boolean` | `false` | Treat deprecated field warnings as errors during schema validation |

@@ -21,8 +21,8 @@ import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { nodeFileSystem } from '../../src/cli/extract-node'
 import { extract } from '../../src/extract'
-import { loadTS, parseTSConfig } from '../../src/extract/ts-program'
 
 const sha256 = (body: string) => `sha256:${createHash('sha256').update(body).digest('hex')}`
 
@@ -38,9 +38,10 @@ describe('circular partial reference detection', () => {
         target: 'esnext',
         module: 'esnext',
         moduleResolution: 'bundler',
-        baseUrl: resolve(process.cwd()),
+        // TS 7 has no baseUrl: `paths` targets resolve against the tsconfig
+        // directory, so point straight at the repo's gazania entry.
         paths: {
-          gazania: ['src/index.ts'],
+          gazania: [join(resolve(process.cwd()), 'src', 'index.ts')],
         },
       },
       include: ['src'],
@@ -90,12 +91,11 @@ export const GetUsers = gazania.query('GetUsers')
   })
 
   it('rejects circular partial references and reports them as skipped', async () => {
-    const ts = await loadTS()
-    const parsed = parseTSConfig(ts, join(dir, 'tsconfig.json'), ts.sys)
     const { manifest, skipped } = await extract({
       dir: join(dir, 'src'),
       hash: sha256,
-      tsconfig: parsed,
+      tsconfig: join(dir, 'tsconfig.json'),
+      fs: nodeFileSystem,
       ignoreCategories: ['circular'],
     })
 

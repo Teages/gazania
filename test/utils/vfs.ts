@@ -1,15 +1,15 @@
-/**
- * Test utilities for the extract module.
- *
- * This file is only imported inside `if (import.meta.vitest)` blocks,
- * so it is dead-code eliminated from production bundles.
- */
+import type { ExtractSystem } from '../../src/extract/compiler/types'
+import { nodeFileSystem } from '../../src/cli/extract-node'
 
 function globBase(pattern: string): string {
   return pattern.replace(/\/?\*\*.*$/, '').replace(/\/?\*$/, '')
 }
 
 function matchesPattern(filePath: string, pattern: string): boolean {
+  const nestedDir = /^\*\*\/([^/*?]+)(?:\/\*\*)?$/.exec(pattern)
+  if (nestedDir) {
+    return filePath.split('/').includes(nestedDir[1]!)
+  }
   const base = globBase(pattern)
   if (!base) {
     return true
@@ -20,11 +20,10 @@ function matchesPattern(filePath: string, pattern: string): boolean {
 /**
  * Create a virtual filesystem backed by an in-memory file map.
  *
- * The returned object satisfies `ExtractFS` and also provides
- * `directoryExists` / `getDirectories` so it can be used as a
- * drop-in for `ts.System` via `createTestingSystem`.
+ * The returned object satisfies `ExtractSystem` and provides
+ * `directoryExists` / `getDirectories` for the native compiler driver.
  */
-export function createVFS(files: Record<string, string>) {
+export function createVFS(files: Record<string, string>): ExtractSystem {
   const fileMap = new Map(Object.entries(files))
 
   const dirSet = new Set<string>()
@@ -101,23 +100,22 @@ export function createVFS(files: Record<string, string>) {
 }
 
 /**
- * Create a `ts.System` layered on top of `ts.sys`:
+ * Create an `ExtractSystem` layered on top of `nodeFileSystem`:
  * virtual files take priority; anything not in the map falls through
  * to the real filesystem.
  *
  * This lets tests inject fixture files while still resolving
- * real modules (e.g. `gazania` → `src/index.ts` via `paths`).
+ * real modules (e.g. `gazania` -> `src/index.ts` via `paths`).
  */
 export function createTestingSystem(
   virtualFiles: Record<string, string>,
-  ts: typeof import('typescript'),
-): import('typescript').System {
+): ExtractSystem {
   const vfs = createVFS(virtualFiles)
 
   return {
-    ...ts.sys,
-    readFile: (path: string) => vfs.readFile(path) ?? ts.sys.readFile(path),
-    fileExists: (path: string) => vfs.fileExists(path) || ts.sys.fileExists(path),
+    ...nodeFileSystem,
+    readFile: (path: string) => vfs.readFile(path) ?? nodeFileSystem.readFile(path),
+    fileExists: (path: string) => (vfs.fileExists?.(path) ?? false) || (nodeFileSystem.fileExists?.(path) ?? false),
     readDirectory: (
       path: string,
       extensions?: readonly string[],
@@ -126,14 +124,14 @@ export function createTestingSystem(
       depth?: number,
     ): string[] => {
       const virtual = vfs.readDirectory(path, extensions, excludes, includes, depth)
-      const real = ts.sys.readDirectory(path, extensions, excludes, includes, depth) ?? []
+      const real = nodeFileSystem.readDirectory(path, extensions, excludes, includes, depth)
       return [...new Set([...virtual, ...real])]
     },
     directoryExists: (dir: string) =>
-      vfs.directoryExists(dir) || (ts.sys.directoryExists?.(dir) ?? false),
+      (vfs.directoryExists?.(dir) ?? false) || (nodeFileSystem.directoryExists?.(dir) ?? false),
     getDirectories: (dir: string) => {
-      const virtual = vfs.getDirectories(dir)
-      const real = ts.sys.getDirectories?.(dir) ?? []
+      const virtual = vfs.getDirectories?.(dir) ?? []
+      const real = nodeFileSystem.getDirectories?.(dir) ?? []
       return [...new Set([...virtual, ...real])]
     },
   }

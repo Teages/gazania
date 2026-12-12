@@ -1,6 +1,7 @@
 import type { Node } from 'estree'
 import type { DocumentNode } from '../../lib/graphql'
 import type { SelectionInput } from '../../runtime/dollar'
+import type { EstreeNodeMap } from '../compiler/types'
 
 /**
  * Metadata extracted from a gazania builder chain (e.g. `gazania.query(...)`).
@@ -95,7 +96,7 @@ export interface StaticPartialDef {
    * Used by `buildFragmentDef` to resolve fragment names via the TypeChecker
    * when interpreting this partial's select callback from a different file.
    */
-  nodeMap?: WeakMap<any, any>
+  nodeMap?: EstreeNodeMap
 }
 
 /**

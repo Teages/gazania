@@ -98,8 +98,8 @@ if (import.meta.vitest) {
   const { describe, it, expect } = import.meta.vitest
 
   async function parseCode(code: string) {
-    const { parse } = await import('@typescript-eslint/typescript-estree')
-    return parse(code, { range: true }) as any
+    const { parseSource } = await import('../parse')
+    return parseSource(code) as any
   }
 
   describe('collectImports', () => {

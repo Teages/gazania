@@ -562,6 +562,8 @@ Use the extract API for programmatic access to static query extraction. Import i
 import { extract } from 'gazania/extract'
 ```
 
+Extraction runs on the TypeScript 7.1+ native compiler: the driver loads `typescript/sync`, or `@typescript/native/sync` in the TypeScript 6 compatibility setup where `typescript` stays on 6.x. Non-JS/TS sources (`.vue`, `.astro`, `.mdx`, `.graphqls`, …) are handled through the `contentMappers` registered in your `tsconfig.json`.
+
 ### `extract(options)`
 
 Scans source files for Gazania operations and returns a persisted query manifest.
@@ -569,40 +571,32 @@ Scans source files for Gazania operations and returns a persisted query manifest
 ```ts
 import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
-import { extract, parseTSConfig } from 'gazania/extract'
-import ts from 'typescript'
+import { extract } from 'gazania/extract'
+import { nodeFileSystem } from 'gazania/extract/node'
 
 const hash = (body: string) => `sha256:${createHash('sha256').update(body).digest('hex')}`
-const parsed = parseTSConfig(ts, resolve('tsconfig.json'), ts.sys)
 
 const { manifest, skipped } = await extract({
   dir: resolve('src'),
-  tsconfig: parsed,
+  tsconfig: resolve('tsconfig.json'),
   hash,
+  fs: nodeFileSystem,
   basePath: resolve('.'),
 })
 ```
+
+`fs` is required: the extraction core is environment-agnostic, so every file operation goes through the filesystem you inject. `nodeFileSystem` from `gazania/extract/node` covers Node.js; other runtimes pass an in-memory implementation of `ExtractFS`.
 
 If a Gazania call cannot be statically evaluated, `extract()` throws an `ExtractionError`. You can suppress specific failure types by passing `ignoreCategories`:
 
 ```ts
 const { manifest, skipped } = await extract({
   dir: resolve('src'),
-  tsconfig: parsed,
+  tsconfig: resolve('tsconfig.json'),
   hash,
+  fs: nodeFileSystem,
   ignoreCategories: ['unresolved', 'circular'],
 })
-```
-
-### `parseTSConfig(ts, tsconfigPath, system)`
-
-Parses a tsconfig file into a `ts.ParsedCommandLine`. Re-exported from `gazania/extract` for convenience.
-
-```ts
-import { parseTSConfig } from 'gazania/extract'
-import ts from 'typescript'
-
-const parsed = parseTSConfig(ts, '/path/to/tsconfig.json', ts.sys)
 ```
 
 ### `ExtractionError`
@@ -611,7 +605,7 @@ Thrown when Gazania detects calls that it cannot statically evaluate.
 
 ```ts
 try {
-  await extract({ dir: resolve('src'), tsconfig: parsed, hash })
+  await extract({ dir: resolve('src'), tsconfig: resolve('tsconfig.json'), hash, fs: nodeFileSystem })
 }
 catch (err) {
   if (err instanceof ExtractionError) {
@@ -692,28 +686,26 @@ The CLI uses this automatically when a config file defines schemas and `gazania 
 | Property | Type | Default | Description |
 |---|---|---|---|
 | `dir` | `string` | — | **(required)** Absolute path to directory to scan for source files |
-| `include` | `string` *(optional)* | `'**/*.{ts,tsx,js,jsx,vue,svelte}'` | Glob pattern for files to include |
-| `hash` | `(body: string) => string` | — | **(required)** Hash function for computing operation identifiers |
-| `tsconfig` | `ts.ParsedCommandLine` | — | **(required)** Parsed TypeScript configuration. Use `parseTSConfig()` to create |
+| `include` | `string` *(optional)* | `'**/*.{ts,tsx,js,jsx}'` plus the extensions declared under `contentMappers` in `tsconfig` | Glob pattern for files to include |
+| `hash` | `HashFn` | — | **(required)** Hash function for computing operation identifiers |
+| `tsconfig` | `string` | — | **(required)** Path to `tsconfig.json`, used for cross-file resolution, type-aware detection, and `contentMappers` discovery |
 | `ignoreCategories` | `SkippedExtractionCategory[]` *(optional)* | `[]` | Categories of failures to suppress |
 | `basePath` | `string` *(optional)* | `dir` | Base directory for relativizing `locs[].file` and `SkippedExtraction.file` paths in the result |
-| `logger` | `ExtractLogger` *(optional)* | — | Logger for extraction diagnostics |
-| `fs` | `ExtractFS` *(optional)* | `ts.sys` | File-system interface for all file operations |
-| `createHost` | `CreateHostFn` *(optional)* | — | Override the default CompilerHost construction |
+| `logger` | `ExtractLogger` *(optional)* | — | Logger for extraction diagnostics (`debug`, `warn`, `error`) |
+| `fs` | `ExtractFS` | — | **(required)** Synchronous file-system interface for all file operations during extraction |
 
 #### `ExtractFS`
 
-Minimal synchronous file-system interface. `ts.sys` satisfies this interface in Node.js environments. All methods must be synchronous — for async environments, preload files into memory before calling `extract()`.
+Minimal synchronous file-system interface. The core ships no filesystem of its own — `nodeFileSystem` from `gazania/extract/node` implements it for Node.js. All methods must be synchronous, because the native compiler's sync API is synchronous; for async environments, preload files into memory before calling `extract()`.
 
 | Method | Required | Description |
 |---|---|---|
-| `readFile(path: string): string \| undefined` | Yes | Read file contents |
+| `readFile(path: string): string \| undefined` | Yes | Read file contents. Returns `undefined` when the file does not exist |
 | `readDirectory(path, extensions?, excludes?, includes?, depth?): string[]` | Yes | Recursively list files in a directory. Should exclude `node_modules` and `.git` |
 | `fileExists(path: string): boolean` | No | Check if a file exists. Falls back to `readFile(path) !== undefined` if not provided |
 
 ```ts
-import { extract, parseTSConfig } from 'gazania/extract'
-import ts from 'typescript'
+import { extract } from 'gazania/extract'
 
 // Use with a virtual file system
 const vfs: Map<string, string> = new Map([
@@ -721,36 +713,29 @@ const vfs: Map<string, string> = new Map([
   ['/project/tsconfig.json', '{"compilerOptions":{"target":"esnext","module":"esnext","moduleResolution":"bundler"}}'],
 ])
 
-const parsed = parseTSConfig(ts, '/project/tsconfig.json', {
-  ...ts.sys,
-  readFile: path => vfs.get(path),
-  readDirectory: (dir, extensions) =>
-    [...vfs.keys()].filter(k => k.startsWith(dir) && extensions?.some(e => k.endsWith(e))),
-})
-
 await extract({
   dir: '/project/src',
-  tsconfig: parsed,
+  tsconfig: '/project/tsconfig.json',
   hash,
   fs: {
     readFile: path => vfs.get(path),
+    fileExists: path => vfs.has(path),
     readDirectory: (dir, extensions) =>
-      [...vfs.keys()].filter(k => k.startsWith(dir) && extensions?.some(e => k.endsWith(e))),
+      [...vfs.keys()].filter(k => k.startsWith(dir) && (!extensions || extensions.some(e => k.endsWith(e)))),
   },
 })
 ```
 
-#### `CreateHostFn`
+#### `ExtractSystem`
 
-Override the default `ts.CompilerHost` construction. Receives the resolved `ts.System` (assembled from `fs` + `ts.sys` defaults) and the parsed compiler options from tsconfig.
+The filesystem shape the compiler driver consumes: `ExtractFS` plus optional path and directory helpers. `nodeFileSystem` from `gazania/extract/node` implements the full interface.
 
-```ts
-type CreateHostFn = (
-  ts: typeof import('typescript'),
-  system: import('typescript').System,
-  compilerOptions: import('typescript').CompilerOptions,
-) => import('typescript').CompilerHost
-```
+| Member | Required | Description |
+|---|---|---|
+| `resolvePath(path: string): string` | No | Resolve a path to an absolute path |
+| `getCurrentDirectory(): string` | No | Current working directory used for relative path resolution |
+| `directoryExists(path: string): boolean` | No | Check whether a directory exists |
+| `getDirectories(path: string): string[]` | No | List subdirectories of a path |
 
 #### `ExtractResult`
 

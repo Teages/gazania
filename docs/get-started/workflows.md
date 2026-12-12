@@ -30,6 +30,17 @@ Generate from a JSON introspection result:
 npx gazania generate --schema introspection.json --output src/schema.ts
 ```
 
+### Skip generation with a `.graphqls` file
+
+Under TypeScript 7.1+, Gazania can type a schema file directly, with no generated output at all. Rename the SDL to `.graphqls`, register the [content mapper](/guides/schema-files) in `tsconfig.json`, and import `Schema` from it:
+
+```ts
+import type { Schema } from './schema.graphqls'
+import { createGazania } from 'gazania'
+
+const gazania = createGazania({} as Schema)
+```
+
 ## Configuration file
 
 For repeated use, create a `gazania.config.ts` (or `gazania.config.js`) file in your project root:

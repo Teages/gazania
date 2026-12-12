@@ -34,7 +34,7 @@ async function resolveString(value: string): Promise<string> {
 
   const ext = extname(value).toLowerCase()
 
-  if (ext === '.graphql' || ext === '.gql') {
+  if (ext === '.graphql' || ext === '.graphqls' || ext === '.gql') {
     return readFileSDL(value)
   }
 
@@ -50,7 +50,7 @@ async function resolveString(value: string): Promise<string> {
   if (ext || value.includes('/') || value.includes('\\')) {
     throw new Error(
       `Unknown schema source: ${value}\n`
-      + 'If this is a file, use a supported extension: .graphql, .gql, .json, .ts, .js',
+      + 'If this is a file, use a supported extension: .graphql, .graphqls, .gql, .json, .ts, .js',
     )
   }
 

@@ -1,15 +1,12 @@
 import type { DocumentNode } from '../../lib/graphql'
+import type { CompilerDriver, CompilerProgram, ExtractChecker, ExtractSystem, ParsedConfig } from '../compiler/types'
 import type { ParsedBlock as StaticParsedBlock } from '../files'
-import type { ExtractManifest, HashFn, SkippedExtraction, SkippedExtractionCategory, SourceLoc } from '../manifest'
-import type { SFCCompiler } from '../sfc'
-import type { CreateHostFn, TypeCheckerProgram } from '../ts-program'
+import type { ExtractManifest, HashFn, SkippedExtraction, SkippedExtractionCategory, SourceLoc, SourceLocation } from '../manifest'
 import type { TypeContext } from './chain'
 import type { StaticBuilderChain, StaticPartialDef } from './types'
 import { getFileImports, topologicalSort } from '../dependency-graph'
-import { offsetToLineColumn, parseFile, staticOffsetToLine } from '../files'
+import { offsetToLineColumn, parseFile } from '../files'
 import { addDocumentToManifest } from '../manifest'
-import { buildSFCVirtualFiles } from '../sfc'
-import { createModuleResolver, createTypeCheckerProgram } from '../ts-program'
 import { walkAST } from '../walk'
 import { analyzeBuilderChain, isGazaniaSelectCall } from './chain'
 import { buildDocumentFromChain } from './document'
@@ -26,6 +23,41 @@ function relativePath(basePath: string | undefined, file: string): string {
   return rel.startsWith('/') || rel.startsWith('\\') ? rel.slice(1) : rel
 }
 
+/**
+ * Resolve a range in a block to original-file line/column. Mapper-produced
+ * blocks carry virtual offsets: remap through the span mapper, then measure
+ * against the file's raw text. Plain files measure directly.
+ */
+function blockRange(
+  block: StaticParsedBlock,
+  start: number,
+  end: number,
+): { start: SourceLocation, end: SourceLocation } {
+  if (block.isMapped) {
+    if (block.spanMapper && block.originalCode !== undefined) {
+      const mapped = block.spanMapper.virtualToOriginalSpan(start, end)
+      if (mapped) {
+        return {
+          start: offsetToLineColumn(block.originalCode, mapped.start),
+          end: offsetToLineColumn(block.originalCode, mapped.end),
+        }
+      }
+    }
+    // A mapped virtual block without span mappings must not report virtual
+    // offsets as original-file positions; fall back to file-level location.
+    const fileStart: SourceLocation = { line: 1, column: 1, offset: 0 }
+    return { start: fileStart, end: fileStart }
+  }
+  return {
+    start: offsetToLineColumn(block.code, start),
+    end: offsetToLineColumn(block.code, end),
+  }
+}
+
+function blockLine(block: StaticParsedBlock, offset: number): number {
+  return blockRange(block, offset, offset).start.line
+}
+
 interface FileStaticBindings {
   partialDefs: Map<string, StaticPartialDef>
   exportMap: Map<string, string>
@@ -38,7 +70,7 @@ export function processFileStatic(
   crossFilePartials: Map<string, StaticPartialDef>,
   builderNames: string[],
   namespace: string | undefined,
-  checker?: import('typescript').TypeChecker,
+  checker?: ExtractChecker,
   basePath?: string,
 ): {
   partialDefs: Map<string, StaticPartialDef>
@@ -139,7 +171,7 @@ export function processFileStatic(
       if (unresolvedRef) {
         skipped.push({
           file: relativePath(basePath, file),
-          line: staticOffsetToLine(block.code, chain.loc.start) + block.lineOffset,
+          line: blockLine(block, chain.loc.start),
           reason: unresolvedRef.reason,
           category: 'unresolved' as SkippedExtractionCategory,
         })
@@ -153,12 +185,11 @@ export function processFileStatic(
 
       try {
         const doc = buildDocumentFromChain(chain, mergedPartialDefs, undefined, typeCtx)
-        const startPos = offsetToLineColumn(block.code, chain.loc.start)
-        const endPos = offsetToLineColumn(block.code, chain.loc.end)
+        const range = blockRange(block, chain.loc.start, chain.loc.end)
         const loc: SourceLoc = {
           file: relativePath(basePath, file),
-          start: { line: startPos.line + block.lineOffset, column: startPos.column, offset: startPos.offset },
-          end: { line: endPos.line + block.lineOffset, column: endPos.column, offset: endPos.offset },
+          start: range.start,
+          end: range.end,
         }
         documents.push({ doc, loc, mode, schemaHash: chain.schemaHash })
       }
@@ -166,7 +197,7 @@ export function processFileStatic(
         if (err instanceof CircularPartialError) {
           continue
         }
-        const line = staticOffsetToLine(block.code, chain.loc.start) + block.lineOffset
+        const line = blockLine(block, chain.loc.start)
         const errMsg = err instanceof Error ? err.message : String(err)
         skipped.push({
           file: relativePath(basePath, file),
@@ -190,215 +221,208 @@ export function processFileStatic(
 export function staticExtractCrossFile(
   files: string[],
   options: {
-    tsconfig: import('typescript').ParsedCommandLine
+    tsconfig: ParsedConfig
+    driver: CompilerDriver
     hash: HashFn
     logger?: { debug: (...args: any[]) => void, warn: (...args: any[]) => void, error: (...args: any[]) => void }
-    system: import('typescript').System
-    createHost?: CreateHostFn
-    ts: typeof import('typescript')
-    compilers: readonly SFCCompiler[]
-    program?: TypeCheckerProgram
+    system: ExtractSystem
     basePath?: string
   },
 ): {
   manifest: ExtractManifest
   skipped: SkippedExtraction[]
 } {
-  const { hash, logger, system, createHost: createHostFn, ts, compilers, basePath } = options
-  const sfcExtensions = new Set(compilers.flatMap(c => c.extensions))
-  const virtualFiles = compilers.length > 0
-    ? buildSFCVirtualFiles(files, system, compilers)
-    : new Map<string, import('../sfc').VirtualFileEntry>()
+  const { hash, logger, system, driver, basePath, tsconfig: parsed } = options
 
-  const resolver = createModuleResolver(ts, options.tsconfig, system, createHostFn, virtualFiles)
-  const checkerProgram = options.program ?? createTypeCheckerProgram(ts, options.tsconfig, system, createHostFn, virtualFiles)
-  const { program, checker } = checkerProgram
+  const resolver = driver.createModuleResolver(parsed, system)
+  const checkerProgram: CompilerProgram = driver.createTypeCheckerProgram(parsed, system)
+  const { checker } = checkerProgram
 
+  try {
   // Step 1: Parse all files
-  const parsedFiles = new Map<string, StaticParsedBlock[]>()
-  for (const file of files) {
-    const blocks = parseFile(file, { logger }, system, { program })
-    if (blocks) {
-      parsedFiles.set(file, blocks)
-    }
-  }
-
-  // Step 1b: Force-parse files the type checker knows have gazania builders
-  // but were skipped by the string pre-filter (re-exported/aliased builders)
-  for (const file of files) {
-    if (parsedFiles.has(file)) {
-      continue
-    }
-    const ext = file.includes('.') ? file.slice(file.lastIndexOf('.')) : ''
-    const tcPath = sfcExtensions.has(ext) ? `${file}.ts` : file
-    const tcResult = collectBuilderNamesForFile(ts, program, checker, tcPath)
-    if (tcResult.builderNames.length > 0 || tcResult.namespace !== undefined) {
-      const blocks = parseFile(file, { skipFilter: true, logger }, system, { program })
+    const parsedFiles = new Map<string, StaticParsedBlock[]>()
+    for (const file of files) {
+      const blocks = parseFile(file, { logger }, system, { compilerProgram: checkerProgram })
       if (blocks) {
         parsedFiles.set(file, blocks)
       }
     }
-  }
 
-  const knownFiles = new Set(parsedFiles.keys())
+    // Step 1b: Force-parse files the type checker knows have gazania builders
+    // but were skipped by the string pre-filter (re-exported/aliased builders)
+    for (const file of files) {
+      if (parsedFiles.has(file)) {
+        continue
+      }
+      const tcResult = collectBuilderNamesForFile(checkerProgram, file)
+      if (tcResult.builderNames.length > 0 || tcResult.namespace !== undefined) {
+        const blocks = parseFile(file, { skipFilter: true, logger }, system, { compilerProgram: checkerProgram })
+        if (blocks) {
+          parsedFiles.set(file, blocks)
+        }
+      }
+    }
 
-  // Step 2: Build dependency graph from imports
-  const deps = new Map<string, Set<string>>()
-  const fileImportsMap = new Map<string, import('../dependency-graph').FileImport[]>()
+    const knownFiles = new Set(parsedFiles.keys())
 
-  for (const [file, blocks] of parsedFiles) {
-    const depSet = new Set<string>()
-    const allImports: import('../dependency-graph').FileImport[] = []
+    // Step 2: Build dependency graph from imports
+    const deps = new Map<string, Set<string>>()
+    const fileImportsMap = new Map<string, import('../dependency-graph').FileImport[]>()
 
-    for (const block of blocks) {
-      const imports = getFileImports(block.ast, file, resolver, knownFiles)
-      allImports.push(...imports)
+    for (const [file, blocks] of parsedFiles) {
+      const depSet = new Set<string>()
+      const allImports: import('../dependency-graph').FileImport[] = []
+
+      for (const block of blocks) {
+        const imports = getFileImports(block.ast, file, resolver, knownFiles)
+        allImports.push(...imports)
+        for (const imp of imports) {
+          depSet.add(imp.resolvedPath)
+        }
+      }
+
+      deps.set(file, depSet)
+      fileImportsMap.set(file, allImports)
+    }
+
+    // Step 3: Topological sort (dependencies first)
+    const order = topologicalSort(deps, [...parsedFiles.keys()])
+
+    // Step 4: First pass — process files in dependency order
+    const manifest: ExtractManifest = { operations: {}, fragments: {} }
+
+    const fileBindings = new Map<string, FileStaticBindings>()
+    const fileSkipped = new Map<string, SkippedExtraction[]>()
+    const filesNeedingSecondPass = new Set<string>()
+
+    function getBuilderInfoForFile(file: string, blocks: StaticParsedBlock[]): { builderNames: string[], namespace: string | undefined } {
+      const tcResult = collectBuilderNamesForFile(checkerProgram, file)
+      if (tcResult.builderNames.length > 0 || tcResult.namespace !== undefined) {
+        return tcResult
+      }
+      let namespace: string | undefined
+      const mergedBuilderNames: string[] = []
+      for (const block of blocks) {
+        const { builderNames, namespace: ns } = collectImports(block.ast, {})
+        mergedBuilderNames.push(...builderNames)
+        if (ns) {
+          namespace = ns
+        }
+      }
+      return { builderNames: mergedBuilderNames, namespace }
+    }
+
+    function processFileInPipeline(file: string): void {
+      const blocks = parsedFiles.get(file)
+      if (!blocks) {
+        return
+      }
+
+      const imports = fileImportsMap.get(file) || []
+
+      const crossFilePartials = new Map<string, StaticPartialDef>()
+      const crossFileBuilderNames: string[] = []
+
       for (const imp of imports) {
-        depSet.add(imp.resolvedPath)
-      }
-    }
+        const sourceBindings = fileBindings.get(imp.resolvedPath)
+        if (!sourceBindings) {
+          continue
+        }
 
-    deps.set(file, depSet)
-    fileImportsMap.set(file, allImports)
-  }
+        if (sourceBindings.builderExports.includes(imp.importedName)) {
+          crossFileBuilderNames.push(imp.localName)
+        }
 
-  // Step 3: Topological sort (dependencies first)
-  const order = topologicalSort(deps, [...parsedFiles.keys()])
-
-  // Step 4: First pass — process files in dependency order
-  const manifest: ExtractManifest = { operations: {}, fragments: {} }
-
-  const fileBindings = new Map<string, FileStaticBindings>()
-  const fileSkipped = new Map<string, SkippedExtraction[]>()
-  const filesNeedingSecondPass = new Set<string>()
-
-  function getBuilderInfoForFile(file: string, blocks: StaticParsedBlock[]): { builderNames: string[], namespace: string | undefined } {
-    const ext = file.includes('.') ? file.slice(file.lastIndexOf('.')) : ''
-    const isSFC = sfcExtensions.has(ext)
-    const tcPath = isSFC ? `${file}.ts` : file
-    const tcResult = collectBuilderNamesForFile(ts, program, checker, tcPath)
-    if (tcResult.builderNames.length > 0 || tcResult.namespace !== undefined) {
-      return tcResult
-    }
-    let namespace: string | undefined
-    const mergedBuilderNames: string[] = []
-    for (const block of blocks) {
-      const { builderNames, namespace: ns } = collectImports(block.ast, {})
-      mergedBuilderNames.push(...builderNames)
-      if (ns) {
-        namespace = ns
-      }
-    }
-    return { builderNames: mergedBuilderNames, namespace }
-  }
-
-  function processFileInPipeline(file: string): void {
-    const blocks = parsedFiles.get(file)
-    if (!blocks) {
-      return
-    }
-
-    const imports = fileImportsMap.get(file) || []
-
-    const crossFilePartials = new Map<string, StaticPartialDef>()
-    const crossFileBuilderNames: string[] = []
-
-    for (const imp of imports) {
-      const sourceBindings = fileBindings.get(imp.resolvedPath)
-      if (!sourceBindings) {
-        continue
+        for (const [fragmentName, def] of sourceBindings.partialDefs) {
+          crossFilePartials.set(fragmentName, def)
+        }
       }
 
-      if (sourceBindings.builderExports.includes(imp.importedName)) {
-        crossFileBuilderNames.push(imp.localName)
+      const { builderNames, namespace } = getBuilderInfoForFile(file, blocks)
+      const mergedBuilderNames = [...builderNames, ...crossFileBuilderNames]
+      const result = processFileStatic(blocks, file, crossFilePartials, mergedBuilderNames, namespace, checker, basePath)
+
+      for (const { doc, loc, mode, schemaHash } of result.documents) {
+        addDocumentToManifest(manifest, doc, hash, loc, mode, schemaHash)
       }
 
-      for (const [fragmentName, def] of sourceBindings.partialDefs) {
-        crossFilePartials.set(fragmentName, def)
-      }
-    }
-
-    const { builderNames, namespace } = getBuilderInfoForFile(file, blocks)
-    const mergedBuilderNames = [...builderNames, ...crossFileBuilderNames]
-    const result = processFileStatic(blocks, file, crossFilePartials, mergedBuilderNames, namespace, checker, basePath)
-
-    for (const { doc, loc, mode, schemaHash } of result.documents) {
-      addDocumentToManifest(manifest, doc, hash, loc, mode, schemaHash)
-    }
-
-    fileSkipped.set(file, result.skipped)
-    fileBindings.set(file, {
-      partialDefs: result.partialDefs,
-      exportMap: result.exportMap,
-      builderExports: result.builderExports,
-    })
-
-    if (result.skipped.length > 0) {
-      filesNeedingSecondPass.add(file)
-    }
-  }
-
-  const MAX_PASSES = 10
-
-  for (const file of order) {
-    const imports = fileImportsMap.get(file) || []
-    const hadMissingImport = imports.some(
-      imp => !fileBindings.has(imp.resolvedPath),
-    )
-
-    processFileInPipeline(file)
-
-    if (hadMissingImport) {
-      filesNeedingSecondPass.add(file)
-    }
-  }
-
-  for (let pass = 0; pass < MAX_PASSES && filesNeedingSecondPass.size > 0; pass++) {
-    const reprocessSet = new Set(filesNeedingSecondPass)
-    filesNeedingSecondPass.clear()
-
-    for (const f of order) {
-      if (reprocessSet.has(f)) {
-        continue
-      }
-      const imports = fileImportsMap.get(f) || []
-      if (imports.some(imp => reprocessSet.has(imp.resolvedPath))) {
-        reprocessSet.add(f)
-      }
-    }
-
-    const reprocessOrder = order.filter(f => reprocessSet.has(f))
-    for (const file of reprocessOrder) {
-      processFileInPipeline(file)
-    }
-  }
-
-  const allPartialDefs = new Map<string, StaticPartialDef>()
-  for (const bindings of fileBindings.values()) {
-    for (const [k, v] of bindings.partialDefs) {
-      const existing = allPartialDefs.get(k)
-      if (!existing || existing.scopedDeps === undefined) {
-        allPartialDefs.set(k, v)
-      }
-    }
-  }
-
-  const cycles = detectCircularPartialRefs(allPartialDefs, checker)
-  if (cycles.size > 0) {
-    const allSkipped = [...fileSkipped.values()].flat()
-    for (const [cyclePath] of cycles) {
-      allSkipped.push({
-        file: '',
-        line: 0,
-        reason: `Circular fragment reference detected: ${cyclePath}. Fragment spreads must not form cycles (GraphQL spec 5.5.2.2).`,
-        category: 'circular' as SkippedExtractionCategory,
+      fileSkipped.set(file, result.skipped)
+      fileBindings.set(file, {
+        partialDefs: result.partialDefs,
+        exportMap: result.exportMap,
+        builderExports: result.builderExports,
       })
+
+      if (result.skipped.length > 0) {
+        filesNeedingSecondPass.add(file)
+      }
     }
+
+    const MAX_PASSES = 10
+
+    for (const file of order) {
+      const imports = fileImportsMap.get(file) || []
+      const hadMissingImport = imports.some(
+        imp => !fileBindings.has(imp.resolvedPath),
+      )
+
+      processFileInPipeline(file)
+
+      if (hadMissingImport) {
+        filesNeedingSecondPass.add(file)
+      }
+    }
+
+    for (let pass = 0; pass < MAX_PASSES && filesNeedingSecondPass.size > 0; pass++) {
+      const reprocessSet = new Set(filesNeedingSecondPass)
+      filesNeedingSecondPass.clear()
+
+      for (const f of order) {
+        if (reprocessSet.has(f)) {
+          continue
+        }
+        const imports = fileImportsMap.get(f) || []
+        if (imports.some(imp => reprocessSet.has(imp.resolvedPath))) {
+          reprocessSet.add(f)
+        }
+      }
+
+      const reprocessOrder = order.filter(f => reprocessSet.has(f))
+      for (const file of reprocessOrder) {
+        processFileInPipeline(file)
+      }
+    }
+
+    const allPartialDefs = new Map<string, StaticPartialDef>()
+    for (const bindings of fileBindings.values()) {
+      for (const [k, v] of bindings.partialDefs) {
+        const existing = allPartialDefs.get(k)
+        if (!existing || existing.scopedDeps === undefined) {
+          allPartialDefs.set(k, v)
+        }
+      }
+    }
+
+    const cycles = detectCircularPartialRefs(allPartialDefs, checker)
+    if (cycles.size > 0) {
+      const allSkipped = [...fileSkipped.values()].flat()
+      for (const [cyclePath] of cycles) {
+        allSkipped.push({
+          file: '',
+          line: 0,
+          reason: `Circular fragment reference detected: ${cyclePath}. Fragment spreads must not form cycles (GraphQL spec 5.5.2.2).`,
+          category: 'circular' as SkippedExtractionCategory,
+        })
+      }
+      return { manifest, skipped: allSkipped }
+    }
+
+    const allSkipped = [...fileSkipped.values()].flat()
     return { manifest, skipped: allSkipped }
   }
-
-  const allSkipped = [...fileSkipped.values()].flat()
-  return { manifest, skipped: allSkipped }
+  finally {
+    checkerProgram.dispose()
+  }
 }
 
 if (import.meta.vitest) {
@@ -406,13 +430,13 @@ if (import.meta.vitest) {
 
   describe('partial-resolver: same-file partial/section resolution', async () => {
     const { print } = await import('graphql')
-    const { parse } = await import('@typescript-eslint/typescript-estree')
+    const { parseSource } = await import('../parse')
 
     function extractCode(code: string) {
-      const ast = parse(code, { range: true }) as any
+      const ast = parseSource(code) as any
       const { builderNames, namespace } = collectImports(ast, {})
       const { checker, nodeMap } = makeMockPipelineCtx(ast)
-      const blocks: StaticParsedBlock[] = [{ code, ast, lineOffset: 0, nodeMap }]
+      const blocks: StaticParsedBlock[] = [{ code, ast, nodeMap }]
       const result = processFileStatic(blocks, 'test.js', new Map(), builderNames, namespace, checker)
       return result.documents.map(d => d.doc)
     }
@@ -494,6 +518,9 @@ if (import.meta.vitest) {
           isStringLiteral: () => currentFragmentName !== null,
           value: currentFragmentName ?? undefined,
         }),
+        getSymbolAtLocation: () => undefined,
+        getExportsOfModule: () => [],
+        stringPropertyOf: (_t: any, name: string) => (name === ' $fragmentName' ? currentFragmentName : null),
       }
 
       return { checker, nodeMap }

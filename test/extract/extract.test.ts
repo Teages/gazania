@@ -1,13 +1,11 @@
-import type { CreateHostFn } from '../../src/extract/ts-program'
+import type { ExtractOptions } from '../../src/extract'
 import { createHash } from 'node:crypto'
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { extract } from '../../src/extract'
 import { ExtractionError } from '../../src/extract/manifest'
-import { createHostFromSystem, loadTS, parseTSConfig } from '../../src/extract/ts-program'
-import { createTestingSystem, createVFS } from '../utils/vfs'
+import { createTestingSystem } from '../utils/vfs'
 
-const ts = await loadTS()
 const projectRoot = resolve(process.cwd())
 
 const sha256 = (body: string) => `sha256:${createHash('sha256').update(body).digest('hex')}`
@@ -19,9 +17,10 @@ function makeTSConfig(extra?: Record<string, any>) {
       module: 'esnext',
       moduleResolution: 'bundler',
       strict: true,
-      baseUrl: projectRoot,
+      // TS 7 has no baseUrl: `paths` targets resolve against the tsconfig
+      // directory, so point straight at the repo's gazania entry.
       paths: {
-        gazania: ['src/index.ts'],
+        gazania: [join(projectRoot, 'src', 'index.ts')],
       },
     },
     include: ['src'],
@@ -29,12 +28,19 @@ function makeTSConfig(extra?: Record<string, any>) {
   })
 }
 
-function setupExtract(baseDir: string, files: Record<string, string>) {
-  const testingSystem = createTestingSystem(files, ts)
-  const parsed = parseTSConfig(ts, `${baseDir}/tsconfig.json`, testingSystem)
-  const vfs = createVFS(files)
-  const createHost: CreateHostFn = (ts, _sys, opts) => createHostFromSystem(ts, testingSystem, opts)
-  return { parsed, vfs, createHost }
+/** Run `extract()` over a VFS fixture whose tsconfig lives at `baseDir`. */
+function extractFrom(
+  files: Record<string, string>,
+  baseDir: string,
+  opts: Partial<ExtractOptions> = {},
+): ReturnType<typeof extract> {
+  return extract({
+    dir: `${baseDir}/src`,
+    hash: sha256,
+    tsconfig: `${baseDir}/tsconfig.json`,
+    fs: createTestingSystem(files),
+    ...opts,
+  })
 }
 
 describe('extract', () => {
@@ -45,8 +51,7 @@ describe('extract', () => {
       [`${baseDir}/tsconfig.json`]: makeTSConfig(),
       [`${baseDir}/src/index.ts`]: 'const x = 1',
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir)
     expect(manifest.operations).toEqual({})
     expect(manifest.fragments).toEqual({})
   })
@@ -57,8 +62,7 @@ describe('extract', () => {
       [`${baseDir}/src/query.ts`]: `import { gazania } from 'gazania'
 const doc = gazania.query('TestQuery').select($ => $.select(['id', 'name']))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir)
     expect(manifest.operations).toHaveProperty('TestQuery')
     expect(manifest.operations.TestQuery.body).toContain('query TestQuery')
     expect(manifest.operations.TestQuery.hash).toMatch(/^sha256:/)
@@ -72,8 +76,7 @@ const doc = gazania.mutation('CreateUser')
   .vars({ input: 'CreateUserInput!' })
   .select(($, vars) => $.select([{ createUser: $ => $.args({ input: vars.input }).select(['id']) }]))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir)
     expect(manifest.operations).toHaveProperty('CreateUser')
     expect(manifest.operations.CreateUser.body).toContain('mutation CreateUser')
   })
@@ -84,8 +87,7 @@ const doc = gazania.mutation('CreateUser')
       [`${baseDir}/src/fragment.ts`]: `import { gazania } from 'gazania'
 const doc = gazania.fragment('UserFields').on('User').select($ => $.select(['id', 'name']))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir)
     expect(manifest.fragments).toHaveProperty('UserFields')
     expect(manifest.fragments.UserFields.body).toContain('fragment UserFields on User')
   })
@@ -96,8 +98,7 @@ const doc = gazania.fragment('UserFields').on('User').select($ => $.select(['id'
       [`${baseDir}/src/a.ts`]: `import { gazania } from 'gazania'\nconst doc = gazania.query('QueryA').select($ => $.select(['fieldA']))`,
       [`${baseDir}/src/b.ts`]: `import { gazania } from 'gazania'\nconst doc = gazania.query('QueryB').select($ => $.select(['fieldB']))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir)
     expect(manifest.operations).toHaveProperty('QueryA')
     expect(manifest.operations).toHaveProperty('QueryB')
   })
@@ -107,8 +108,7 @@ const doc = gazania.fragment('UserFields').on('User').select($ => $.select(['id'
       [`${baseDir}/tsconfig.json`]: makeTSConfig(),
       [`${baseDir}/src/broken.ts`]: 'this is not valid javascript {{{',
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir)
     expect(manifest.operations).toEqual({})
   })
 
@@ -117,8 +117,9 @@ const doc = gazania.fragment('UserFields').on('User').select($ => $.select(['id'
       [`${baseDir}/tsconfig.json`]: makeTSConfig(),
       [`${baseDir}/src/query.ts`]: `import { gazania } from 'gazania'\nconst doc = gazania.query('TestQuery').select($ => $.select(['id']))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: (body: string) => `md5:${createHash('md5').update(body).digest('hex')}`, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir, {
+      hash: (body: string) => `md5:${createHash('md5').update(body).digest('hex')}`,
+    })
     expect(manifest.operations.TestQuery.hash).toMatch(/^md5:/)
   })
 
@@ -130,57 +131,9 @@ const doc = gazania.fragment('UserFields').on('User').select($ => $.select(['id'
     const brokenHash = () => {
       throw new Error('hash failed')
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    await expect(extract({ dir: `${baseDir}/src`, hash: brokenHash, tsconfig: parsed, fs: vfs, createHost }))
+    await expect(extractFrom(files, baseDir, { hash: brokenHash }))
       .rejects
       .toThrow('hash failed')
-  })
-
-  it('extracts a query from a .vue <script setup> block', async () => {
-    const files = {
-      [`${baseDir}/tsconfig.json`]: makeTSConfig(),
-      [`${baseDir}/src/Comp.vue`]: `<template><div/></template>
-<script setup>
-import { gazania } from 'gazania'
-const VueQuery = gazania.query('VueQuery').select($ => $.select(['id']))
-</script>`,
-    }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, include: '**/*.{vue}', hash: sha256, tsconfig: parsed, fs: vfs, createHost })
-    expect(manifest.operations).toHaveProperty('VueQuery')
-  })
-
-  it('extracts queries from both <script> and <script setup> in a .vue file', async () => {
-    const files = {
-      [`${baseDir}/tsconfig.json`]: makeTSConfig(),
-      [`${baseDir}/src/Comp.vue`]: `<template><div/></template>
-<script>
-import { gazania } from 'gazania'
-const VueFrag = gazania.fragment('VueFrag').on('User').select($ => $.select(['id']))
-</script>
-<script setup>
-import { gazania } from 'gazania'
-const VueSetupQuery = gazania.query('VueSetupQuery').select($ => $.select(['name']))
-</script>`,
-    }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, include: '**/*.{vue}', hash: sha256, tsconfig: parsed, fs: vfs, createHost })
-    expect(manifest.fragments).toHaveProperty('VueFrag')
-    expect(manifest.operations).toHaveProperty('VueSetupQuery')
-  })
-
-  it('extracts a query from a .svelte <script> block', async () => {
-    const files = {
-      [`${baseDir}/tsconfig.json`]: makeTSConfig(),
-      [`${baseDir}/src/Comp.svelte`]: `<script>
-import { gazania } from 'gazania'
-const SvelteQuery = gazania.query('SvelteQuery').select($ => $.select(['id']))
-</script>
-<main />`,
-    }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, include: '**/*.{svelte}', hash: sha256, tsconfig: parsed, fs: vfs, createHost })
-    expect(manifest.operations).toHaveProperty('SvelteQuery')
   })
 
   it('extracts a query from a .ts file with type annotations', async () => {
@@ -191,9 +144,19 @@ const API: string = 'https://api.example.com/graphql'
 const gazania = createGazania(API)
 const TypedQuery = gazania.query('TypedQuery').select($ => $.select(['id']))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir)
     expect(manifest.operations).toHaveProperty('TypedQuery')
+  })
+
+  it('extracts a query from a .js file containing JSX', async () => {
+    const files = {
+      [`${baseDir}/tsconfig.json`]: makeTSConfig(),
+      [`${baseDir}/src/query.js`]: `import { gazania } from 'gazania'
+export const App = () => <div />
+const doc = gazania.query('JsxInJsQuery').select($ => $.select(['id']))`,
+    }
+    const { manifest } = await extractFrom(files, baseDir)
+    expect(manifest.operations).toHaveProperty('JsxInJsQuery')
   })
 
   it('extracts a query from a .tsx file with JSX and TypeScript types', async () => {
@@ -206,8 +169,7 @@ const TsxQuery = gazania.query('TsxQuery').select($ => $.select(['id']))
 interface User { id: string }
 function App() { return <div /> }`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir)
     expect(manifest.operations).toHaveProperty('TsxQuery')
   })
 
@@ -225,8 +187,7 @@ const doc = gazania.query('GetUser')
     ]),
   }]))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir)
     expect(manifest.operations).toHaveProperty('GetUser')
     expect(manifest.operations.GetUser.body).toContain('...UserFields')
     expect(manifest.operations.GetUser.body).toContain('fragment UserFields on User')
@@ -246,8 +207,7 @@ const doc = gazania.query('GetUser')
     ]),
   }]))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir)
     expect(manifest.operations).toHaveProperty('GetUser')
     expect(manifest.operations.GetUser.body).toContain('...UserFields')
   })
@@ -270,11 +230,47 @@ const doc = gazania.query('GetUser')
     ]),
   }]))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir)
     expect(manifest.operations).toHaveProperty('GetUser')
     expect(manifest.operations.GetUser.body).toContain('...UserName')
     expect(manifest.operations.GetUser.body).toContain('...UserEmail')
+  })
+})
+
+describe('extract: non-JS/TS files without a content mapper', () => {
+  const baseDir = '/vfs/extract-unmapped-sfc'
+
+  it('ignores unmapped .vue and .svelte files instead of crashing', async () => {
+    const files = {
+      [`${baseDir}/tsconfig.json`]: makeTSConfig(),
+      [`${baseDir}/src/Comp.vue`]: `<template><div /></template>
+<script setup lang="ts">
+import { gazania } from 'gazania'
+const VueQuery = gazania.query('VueQuery').select($ => $.select(['id']))
+</script>`,
+      [`${baseDir}/src/App.svelte`]: `<script lang="ts">
+import { gazania } from 'gazania'
+const SvelteQuery = gazania.query('SvelteQuery').select($ => $.select(['id']))
+</script>
+<main />`,
+      [`${baseDir}/src/query.ts`]: `import { gazania } from 'gazania'
+const TsQuery = gazania.query('TsQuery').select($ => $.select(['id']))`,
+    }
+
+    // Default include: non-JS/TS extensions are not even discovered.
+    const defaults = await extractFrom(files, baseDir)
+    expect(defaults.manifest.operations).toHaveProperty('TsQuery')
+    expect(defaults.manifest.operations).not.toHaveProperty('VueQuery')
+    expect(defaults.manifest.operations).not.toHaveProperty('SvelteQuery')
+    expect(defaults.skipped).toEqual([])
+
+    // Explicit include: the files are scanned but skipped because no content
+    // mapper covers their extension.
+    const explicit = await extractFrom(files, baseDir, { include: '**/*.{ts,vue,svelte}' })
+    expect(explicit.manifest.operations).toHaveProperty('TsQuery')
+    expect(explicit.manifest.operations).not.toHaveProperty('VueQuery')
+    expect(explicit.manifest.operations).not.toHaveProperty('SvelteQuery')
+    expect(explicit.skipped).toEqual([])
   })
 })
 
@@ -297,8 +293,7 @@ const doc = gazania.query('GetUser')
     ]),
   }]))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir)
     expect(manifest.operations).toHaveProperty('GetUser')
     expect(manifest.operations.GetUser.body).toContain('...UserFields')
     expect(manifest.operations.GetUser.body).toContain('fragment UserFields on User')
@@ -320,8 +315,7 @@ const doc = gazania.query('GetUser')
     ]),
   }]))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir)
     expect(manifest.operations).toHaveProperty('GetUser')
     expect(manifest.operations.GetUser.body).toContain('...UserFields')
   })
@@ -348,8 +342,7 @@ const doc = gazania.query('GetUser')
     ]),
   }]))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir)
     expect(manifest.operations).toHaveProperty('GetUser')
     expect(manifest.operations.GetUser.body).toContain('...UserName')
     expect(manifest.operations.GetUser.body).toContain('...UserEmail')
@@ -372,8 +365,7 @@ const doc = gazania.query('GetUser')
     ]),
   }]))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir)
     expect(manifest.operations).toHaveProperty('GetUser')
     expect(manifest.operations.GetUser.body).toContain('...UserFields')
   })
@@ -384,8 +376,7 @@ const doc = gazania.query('GetUser')
       [`${baseDir}/src/query.ts`]: `import { gazania } from 'gazania'
 const doc = gazania.query('SimpleQuery').select($ => $.select(['id']))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir)
     expect(manifest.operations).toHaveProperty('SimpleQuery')
   })
 
@@ -404,35 +395,24 @@ export const userPartial = gazania.partial('UserFields')
   .on('User')
   .select($ => $.select(['id', 'name']))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir)
     expect(manifest.operations).toHaveProperty('GetUsersWithFragment')
     expect(manifest.operations.GetUsersWithFragment!.body).toContain('...UserFields')
     expect(manifest.operations.GetUsersWithFragment!.body).toContain('fragment UserFields on User')
   })
 
-  it('extracts operations from framework files (Vue/Svelte/React) that import gazania from a local module', async () => {
+  it('extracts operations from .ts and .tsx files that import gazania from a local module', async () => {
     const files = {
       [`${baseDir}/tsconfig.json`]: makeTSConfig(),
       [`${baseDir}/src/index.ts`]: `import { createGazania } from 'gazania'
 export const gazania = createGazania('https://example.com/graphql')`,
-      [`${baseDir}/src/App.vue`]: `<script setup lang="ts">
-import { gazania } from './index'
-const VueQuery = gazania.query('GetUsers_Vue').select($ => $.select(['id', 'name']))
-</script>
-<template><div /></template>`,
-      [`${baseDir}/src/App.svelte`]: `<script lang="ts">
-import { gazania } from './index'
-const SvelteQuery = gazania.query('GetUsers_Svelte').select($ => $.select(['id', 'name']))
-</script>
-<main />`,
+      [`${baseDir}/src/plain.ts`]: `import { gazania } from './index'
+const PlainQuery = gazania.query('GetUsers_Ts').select($ => $.select(['id', 'name']))`,
       [`${baseDir}/src/react.tsx`]: `import { gazania } from './index'
 const ReactQuery = gazania.query('GetUsers_React').select($ => $.select(['id', 'name']))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
-    expect(manifest.operations).toHaveProperty('GetUsers_Vue')
-    expect(manifest.operations).toHaveProperty('GetUsers_Svelte')
+    const { manifest } = await extractFrom(files, baseDir)
+    expect(manifest.operations).toHaveProperty('GetUsers_Ts')
     expect(manifest.operations).toHaveProperty('GetUsers_React')
   })
 })
@@ -445,8 +425,7 @@ describe('extract: skipped calls', () => {
       [`${baseDir}/tsconfig.json`]: makeTSConfig(),
       [`${baseDir}/src/query.ts`]: `import { gazania } from 'gazania'\nconst doc = gazania.query('OkQuery').select($ => $.select(['id']))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { skipped } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { skipped } = await extractFrom(files, baseDir)
     expect(skipped).toHaveLength(0)
   })
 
@@ -455,9 +434,8 @@ describe('extract: skipped calls', () => {
       [`${baseDir}/tsconfig.json`]: makeTSConfig(),
       [`${baseDir}/src/query.ts`]: `import { gazania } from 'gazania'\nconst doc = gazania.query('FailQuery').select($ => $.select([...missingPartial({})]))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
     try {
-      await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+      await extractFrom(files, baseDir)
       expect.unreachable('Should have thrown')
     }
     catch (err) {
@@ -474,9 +452,8 @@ describe('extract: skipped calls', () => {
       [`${baseDir}/tsconfig.json`]: makeTSConfig(),
       [`${baseDir}/src/query.ts`]: `import { gazania } from 'gazania'\nconst doc = gazania.query('X').select($ => $.select([...gone({})]))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
     try {
-      await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+      await extractFrom(files, baseDir)
       expect.unreachable('Should have thrown')
     }
     catch (err) {
@@ -490,31 +467,13 @@ describe('extract: skipped calls', () => {
       [`${baseDir}/tsconfig.json`]: makeTSConfig(),
       [`${baseDir}/src/query.ts`]: `import { gazania } from 'gazania'\n\nconst doc = gazania.query('LineTest').select($ => $.select([...gone({})]))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
     try {
-      await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+      await extractFrom(files, baseDir)
       expect.unreachable('Should have thrown')
     }
     catch (err) {
       expect(err).toBeInstanceOf(ExtractionError)
       expect((err as ExtractionError).skipped[0]!.line).toBe(3)
-    }
-  })
-
-  it('extractionError.skipped entry line number accounts for SFC lineOffset in Vue files', async () => {
-    const vue = `<template><div/></template>\n<script setup>\nimport { gazania } from 'gazania'\nconst doc = gazania.query('VueFail').select($ => $.select([...gone({})]))\n</script>`
-    const files = {
-      [`${baseDir}/tsconfig.json`]: makeTSConfig(),
-      [`${baseDir}/src/Comp.vue`]: vue,
-    }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    try {
-      await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
-      expect.unreachable('Should have thrown')
-    }
-    catch (err) {
-      expect(err).toBeInstanceOf(ExtractionError)
-      expect((err as ExtractionError).skipped[0]!.line).toBe(4)
     }
   })
 
@@ -524,9 +483,8 @@ describe('extract: skipped calls', () => {
       [`${baseDir}/src/a.ts`]: `import { gazania } from 'gazania'\nconst d = gazania.query('A').select($ => $.select([...x({})]))`,
       [`${baseDir}/src/b.ts`]: `import { gazania } from 'gazania'\nconst d = gazania.query('B').select($ => $.select([...y({})]))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
     try {
-      await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+      await extractFrom(files, baseDir)
       expect.unreachable('Should have thrown')
     }
     catch (err) {
@@ -544,15 +502,7 @@ describe('extract: skipped calls', () => {
       [`${baseDir}/tsconfig.json`]: makeTSConfig(),
       [`${baseDir}/src/query.ts`]: `import { gazania } from 'gazania'\nconst doc = gazania.query('FailQuery').select($ => $.select([...missingPartial({})]))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest, skipped } = await extract({
-      dir: `${baseDir}/src`,
-      hash: sha256,
-      tsconfig: parsed,
-      fs: vfs,
-      createHost,
-      ignoreCategories: ['unresolved'],
-    })
+    const { manifest, skipped } = await extractFrom(files, baseDir, { ignoreCategories: ['unresolved'] })
     expect(manifest.operations).not.toHaveProperty('FailQuery')
     expect(skipped).toHaveLength(1)
     expect(skipped[0]!.category).toBe('unresolved')
@@ -563,13 +513,7 @@ describe('extract: skipped calls', () => {
       [`${baseDir}/tsconfig.json`]: makeTSConfig(),
       [`${baseDir}/src/query.ts`]: `import { gazania } from 'gazania'\nconst doc = gazania.query('FailQuery').select($ => $.select([...missingPartial({})]))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { skipped } = await extract({
-      dir: `${baseDir}/src`,
-      hash: sha256,
-      tsconfig: parsed,
-      fs: vfs,
-      createHost,
+    const { skipped } = await extractFrom(files, baseDir, {
       ignoreCategories: ['unresolved', 'analysis', 'circular'],
     })
     expect(skipped).toHaveLength(1)
@@ -580,15 +524,9 @@ describe('extract: skipped calls', () => {
       [`${baseDir}/tsconfig.json`]: makeTSConfig(),
       [`${baseDir}/src/query.ts`]: `import { gazania } from 'gazania'\nconst doc = gazania.query('FailQuery').select($ => $.select([...missingPartial({})]))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    await expect(extract({
-      dir: `${baseDir}/src`,
-      hash: sha256,
-      tsconfig: parsed,
-      fs: vfs,
-      createHost,
-      ignoreCategories: ['analysis'],
-    })).rejects.toThrow(ExtractionError)
+    await expect(extractFrom(files, baseDir, { ignoreCategories: ['analysis'] }))
+      .rejects
+      .toThrow(ExtractionError)
   })
 
   it('cross-file mode: skipped when imported file is outside the scanned directory', async () => {
@@ -597,9 +535,8 @@ describe('extract: skipped calls', () => {
         compilerOptions: {
           target: 'esnext',
           moduleResolution: 'bundler',
-          baseUrl: projectRoot,
           paths: {
-            gazania: ['src/index.ts'],
+            gazania: [join(projectRoot, 'src', 'index.ts')],
           },
         },
         include: ['src', 'fragments'],
@@ -607,8 +544,7 @@ describe('extract: skipped calls', () => {
       [`${baseDir}/fragments/user.ts`]: `import { gazania } from 'gazania'\nexport const myPartial = gazania.partial('User').on('User').select($ => $.select(['id']))`,
       [`${baseDir}/src/query.ts`]: `import { myPartial } from '../fragments/user'\nimport { gazania } from 'gazania'\nconst doc = gazania.query('GetUser').select($ => $.select([...myPartial({})]))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest, skipped } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost, ignoreCategories: ['unresolved'] })
+    const { manifest, skipped } = await extractFrom(files, baseDir, { ignoreCategories: ['unresolved'] })
     expect(manifest.operations).not.toHaveProperty('GetUser')
     expect(skipped).toHaveLength(1)
     expect(skipped[0]!.reason).toMatch(/myPartial is not defined/)
@@ -625,8 +561,7 @@ describe('extract: integration', () => {
       [`${baseDir}/src/query.ts`]: `import { gazania } from 'gazania'
 const doc = gazania.query('LocQuery').select($ => $.select(['id', 'name']))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir)
     const entry = manifest.operations.LocQuery
     expect(entry).toBeDefined()
     expect(entry!.locs).toBeDefined()
@@ -645,8 +580,7 @@ const doc = gazania.query('DupQuery').select($ => $.select(['id']))`,
       [`${baseDir}/src/b.ts`]: `import { gazania } from 'gazania'
 const doc = gazania.query('DupQuery').select($ => $.select(['name']))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    await expect(extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost }))
+    await expect(extractFrom(files, baseDir))
       .rejects
       .toThrow(/Duplicate operation name "DupQuery"/)
   })
@@ -658,8 +592,7 @@ const doc = gazania.query('DupQuery').select($ => $.select(['name']))`,
       [`${baseDir}/src/a.ts`]: queryCode,
       [`${baseDir}/src/b.ts`]: queryCode,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir)
     expect(Object.keys(manifest.operations)).toHaveLength(1)
     expect(manifest.operations).toHaveProperty('SameQuery')
   })
@@ -672,8 +605,7 @@ const doc = gazania.query('DupQuery').select($ => $.select(['name']))`,
 import { gazania } from 'gazania'
 const doc = gazania.query('LineQuery').select($ => $.select(['id']))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir)
     const entry = manifest.operations.LineQuery
     expect(entry).toBeDefined()
     expect(entry!.locs[0]!.start.line).toBeGreaterThanOrEqual(3)
@@ -685,8 +617,7 @@ const doc = gazania.query('LineQuery').select($ => $.select(['id']))`,
       [`${baseDir}/src/query.ts`]: `import { gazania } from 'gazania'
 const doc = gazania.query('ExactLoc').select($ => $.select(['id']))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir)
     const entry = manifest.operations.ExactLoc
     expect(entry).toBeDefined()
     expect(entry!.locs[0]!.start.line).toBe(2)
@@ -694,44 +625,6 @@ const doc = gazania.query('ExactLoc').select($ => $.select(['id']))`,
     expect(entry!.locs[0]!.end.line).toBe(2)
     expect(entry!.locs[0]!.end.offset).toBeGreaterThan(entry!.locs[0]!.start.offset)
     expect(entry!.locs[0]!.file).toContain('query.ts')
-  })
-
-  it('loc has exact line/column for a .vue SFC file (with lineOffset)', async () => {
-    const files = {
-      [`${baseDir}/tsconfig.json`]: makeTSConfig(),
-      [`${baseDir}/src/Comp.vue`]: `<template><div/></template>
-<script>
-import { gazania } from 'gazania'
-const doc = gazania.query('VueLoc').select($ => $.select(['id']))
-</script>`,
-    }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, include: '**/*.{vue}', hash: sha256, tsconfig: parsed, fs: vfs, createHost })
-    const entry = manifest.operations.VueLoc
-    expect(entry).toBeDefined()
-    expect(entry!.locs[0]!.start.line).toBe(4)
-    expect(entry!.locs[0]!.start.column).toBeGreaterThanOrEqual(1)
-    expect(entry!.locs[0]!.end.line).toBe(4)
-    expect(entry!.locs[0]!.file).toContain('Comp.vue')
-  })
-
-  it('loc has exact line/column for a .svelte file (with lineOffset)', async () => {
-    const files = {
-      [`${baseDir}/tsconfig.json`]: makeTSConfig(),
-      [`${baseDir}/src/App.svelte`]: `<script>
-import { gazania } from 'gazania'
-const doc = gazania.query('SvelteLoc').select($ => $.select(['id']))
-</script>
-<main />`,
-    }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, include: '**/*.{svelte}', hash: sha256, tsconfig: parsed, fs: vfs, createHost })
-    const entry = manifest.operations.SvelteLoc
-    expect(entry).toBeDefined()
-    expect(entry!.locs[0]!.start.line).toBe(3)
-    expect(entry!.locs[0]!.start.column).toBeGreaterThanOrEqual(1)
-    expect(entry!.locs[0]!.end.line).toBe(3)
-    expect(entry!.locs[0]!.file).toContain('App.svelte')
   })
 
   it('loc end is after start for a multi-line chained call', async () => {
@@ -742,8 +635,7 @@ const doc = gazania
   .query('MultiLine')
   .select($ => $.select(['id']))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir)
     const entry = manifest.operations.MultiLine
     expect(entry).toBeDefined()
     expect(entry!.locs[0]!.start.line).toBe(2)
@@ -752,28 +644,28 @@ const doc = gazania
   })
 })
 
-describe('typescript-estree parsing', () => {
+describe('oxc-parser parsing', () => {
   it('parses plain JavaScript', async () => {
-    const { parse } = await import('@typescript-eslint/typescript-estree')
-    const ast = parse(`const x = 1`, { range: true })
+    const { parseSource } = await import('../../src/extract/parse')
+    const ast = parseSource(`const x = 1`)
     expect(ast.type).toBe('Program')
   })
 
   it('parses JSX', async () => {
-    const { parse } = await import('@typescript-eslint/typescript-estree')
-    const ast = parse(`const App = () => <div>hello</div>`, { range: true, jsx: true })
+    const { parseSource } = await import('../../src/extract/parse')
+    const ast = parseSource(`const App = () => <div>hello</div>`, { jsx: true })
     expect(ast.type).toBe('Program')
   })
 
   it('parses TypeScript directly', async () => {
-    const { parse } = await import('@typescript-eslint/typescript-estree')
-    const ast = parse(`const x: string = 'hello'`, { range: true, filePath: 'test.ts' })
+    const { parseSource } = await import('../../src/extract/parse')
+    const ast = parseSource(`const x: string = 'hello'`, { filePath: 'test.ts' })
     expect(ast.type).toBe('Program')
   })
 
   it('parses TypeScript + JSX', async () => {
-    const { parse } = await import('@typescript-eslint/typescript-estree')
-    const ast = parse(`const x: string = 'hello'; const App = () => <div />`, { range: true, filePath: 'test.tsx' })
+    const { parseSource } = await import('../../src/extract/parse')
+    const ast = parseSource(`const x: string = 'hello'; const App = () => <div />`, { filePath: 'test.tsx' })
     expect(ast.type).toBe('Program')
   })
 })
@@ -794,49 +686,34 @@ describe('extract: auto-import (declare global)', () => {
       [`${baseDir}/src/auto-imports.d.ts`]: autoImportDTS,
       [`${baseDir}/src/query.ts`]: `const doc = schema.query('AutoImportTs').select($ => $.select(['id']))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir)
     expect(manifest.operations).toHaveProperty('AutoImportTs')
     expect(manifest.operations.AutoImportTs!.body).toContain('query AutoImportTs')
   })
 
-  it('extracts a query from a .vue file using an auto-imported builder', async () => {
+  it('extracts a query from a .tsx file using an auto-imported builder', async () => {
     const files = {
       [`${baseDir}/tsconfig.json`]: makeTSConfig(),
       [`${baseDir}/src/auto-imports.d.ts`]: autoImportDTS,
-      [`${baseDir}/src/Comp.vue`]: `<template><div /></template>\n<script setup lang="ts">\nconst doc = schema.query('AutoImportVue').select($ => $.select(['id']))\n</script>`,
+      [`${baseDir}/src/Comp.tsx`]: `const doc = schema.query('AutoImportTsx').select($ => $.select(['id']))
+export function App() { return <div /> }`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
-    expect(manifest.operations).toHaveProperty('AutoImportVue')
-    expect(manifest.operations.AutoImportVue!.body).toContain('query AutoImportVue')
+    const { manifest } = await extractFrom(files, baseDir)
+    expect(manifest.operations).toHaveProperty('AutoImportTsx')
+    expect(manifest.operations.AutoImportTsx!.body).toContain('query AutoImportTsx')
   })
 
-  it('extracts a query from a .svelte file using an auto-imported builder', async () => {
-    const files = {
-      [`${baseDir}/tsconfig.json`]: makeTSConfig(),
-      [`${baseDir}/src/auto-imports.d.ts`]: autoImportDTS,
-      [`${baseDir}/src/Comp.svelte`]: `<script lang="ts">\nconst doc = schema.query('AutoImportSvelte').select($ => $.select(['id']))\n</script>\n<main />`,
-    }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
-    expect(manifest.operations).toHaveProperty('AutoImportSvelte')
-    expect(manifest.operations.AutoImportSvelte!.body).toContain('query AutoImportSvelte')
-  })
-
-  it('extracts queries from .ts, .vue, and .svelte files simultaneously', async () => {
+  it('extracts queries from .ts and .tsx files simultaneously', async () => {
     const files = {
       [`${baseDir}/tsconfig.json`]: makeTSConfig(),
       [`${baseDir}/src/auto-imports.d.ts`]: autoImportDTS,
       [`${baseDir}/src/query.ts`]: `const doc = schema.query('AutoImportTs').select($ => $.select(['id']))`,
-      [`${baseDir}/src/Comp.vue`]: `<template><div /></template>\n<script setup lang="ts">\nconst doc = schema.query('AutoImportVue').select($ => $.select(['name']))\n</script>`,
-      [`${baseDir}/src/Comp.svelte`]: `<script lang="ts">\nconst doc = schema.query('AutoImportSvelte').select($ => $.select(['email']))\n</script>\n<main />`,
+      [`${baseDir}/src/Comp.tsx`]: `const doc = schema.query('AutoImportTsx').select($ => $.select(['name']))
+export function App() { return <div /> }`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir)
     expect(manifest.operations).toHaveProperty('AutoImportTs')
-    expect(manifest.operations).toHaveProperty('AutoImportVue')
-    expect(manifest.operations).toHaveProperty('AutoImportSvelte')
+    expect(manifest.operations).toHaveProperty('AutoImportTsx')
   })
 
   it('ignores files that have no queries even with the global builder in scope', async () => {
@@ -845,8 +722,7 @@ describe('extract: auto-import (declare global)', () => {
       [`${baseDir}/src/auto-imports.d.ts`]: autoImportDTS,
       [`${baseDir}/src/no-queries.ts`]: `// schema is available but no queries are defined here\nconst x = 1`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir)
     expect(Object.keys(manifest.operations)).toHaveLength(0)
   })
 
@@ -860,8 +736,7 @@ const doc = schema.query('AutoImportPartial').select($ => $.select([{
   user: $ => $.select([...userPartial({})]),
 }]))`,
     }
-    const { parsed, vfs, createHost } = setupExtract(baseDir, files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: parsed, fs: vfs, createHost })
+    const { manifest } = await extractFrom(files, baseDir)
     expect(manifest.operations).toHaveProperty('AutoImportPartial')
     expect(manifest.operations.AutoImportPartial!.body).toContain('...UserFields')
     expect(manifest.operations.AutoImportPartial!.body).toContain('fragment UserFields on User')

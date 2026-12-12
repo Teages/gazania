@@ -1,67 +1,35 @@
 import type { Node } from 'estree'
+import type { EstreeNodeMap, ExtractChecker, ExtractNode, ExtractType } from '../compiler/types'
 import type { StaticBuilderChain, StaticDirectiveDef } from './types'
 
 export interface TypeContext {
-  checker: import('typescript').TypeChecker
-  nodeMap?: WeakMap<any, import('typescript').Node>
+  checker: ExtractChecker
+  nodeMap?: EstreeNodeMap
   builderNames: string[]
   namespace: string | undefined
 }
 
 export function resolvePartialFragmentName(
-  checker: import('typescript').TypeChecker,
-  tsNode: import('typescript').Node,
+  checker: ExtractChecker,
+  tsNode: ExtractNode,
 ): string | null {
   const type = checker.getTypeAtLocation(tsNode)
-
-  const nameProp = checker.getPropertyOfType(type, ' $fragmentName')
-  if (!nameProp) {
-    return null
-  }
-
-  let nameType = checker.getTypeOfSymbol(nameProp)
-  nameType = unwrapOptional(checker, nameType)
-  if (nameType.isStringLiteral()) {
-    return nameType.value
-  }
-
-  return null
-}
-
-const NULLABLE_FLAGS = 4 | 8 // TypeFlags.Undefined | TypeFlags.Null
-
-function unwrapOptional(
-  checker: import('typescript').TypeChecker,
-  type: import('typescript').Type,
-): import('typescript').Type {
-  if (!type.isUnion()) {
-    return type
-  }
-  const nonNullable = type.types.find((t: any) => !(t.flags & NULLABLE_FLAGS))
-  return nonNullable ?? type
+  return checker.stringPropertyOf(type, ' $fragmentName', tsNode)
 }
 
 function hasGazaniaMarker(
-  checker: import('typescript').TypeChecker,
-  type: import('typescript').Type,
+  checker: ExtractChecker,
+  type: ExtractType,
 ): boolean {
   return !!checker.getPropertyOfType(type, '~isGazania')
 }
 
 export function getGazaniaSchemaHash(
-  checker: import('typescript').TypeChecker,
-  type: import('typescript').Type,
+  checker: ExtractChecker,
+  type: ExtractType,
+  location?: ExtractNode,
 ): string | undefined {
-  const hashProp = checker.getPropertyOfType(type, '~schemaHash')
-  if (!hashProp) {
-    return undefined
-  }
-  let hashType = checker.getTypeOfSymbol(hashProp)
-  hashType = unwrapOptional(checker, hashType)
-  if (hashType.isStringLiteral()) {
-    return hashType.value
-  }
-  return undefined
+  return checker.stringPropertyOf(type, '~schemaHash', location) ?? undefined
 }
 
 function isGazaniaNode(
@@ -342,7 +310,7 @@ export function analyzeBuilderChain(
     }
     const tsNode = typeCtx.nodeMap.get(root)
     if (tsNode) {
-      schemaHash = getGazaniaSchemaHash(typeCtx.checker, typeCtx.checker.getTypeAtLocation(tsNode))
+      schemaHash = getGazaniaSchemaHash(typeCtx.checker, typeCtx.checker.getTypeAtLocation(tsNode), tsNode)
     }
   }
 
@@ -366,8 +334,8 @@ if (import.meta.vitest) {
   const { describe, it, expect } = import.meta.vitest
 
   async function parseCode(code: string) {
-    const { parse } = await import('@typescript-eslint/typescript-estree')
-    return parse(code, { range: true }) as any
+    const { parseSource } = await import('../parse')
+    return parseSource(code) as any
   }
 
   async function getExpression(code: string) {

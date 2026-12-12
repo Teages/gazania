@@ -1,7 +1,7 @@
 import type { TypedGazania } from '../../src/types/builder'
 import type { Input } from '../../src/types/define'
 import type { ParseObjectSelectionContextField } from '../../src/types/result'
-import type { FindType, ModifiedName, RequireInput, RequireInputOrVariable, SchemaRequire, Typename, TypenameField, WrapFieldResult } from '../../src/types/utils'
+import type { Exact, FindType, ModifiedName, RequireInput, RequireInputOrVariable, SchemaRequire, Typename, TypenameField, WrapFieldResult } from '../../src/types/utils'
 import type { Variable } from '../../src/types/variable'
 import type {
   Enum_CategoryEnum,
@@ -240,5 +240,23 @@ describe('types/utils', () => {
     // Nullable field + nullable-output scalar: MaybeInt → also | undefined
     expectTypeOf<SchemaRequire<TypedGazania<Schema>, 'MaybeInt'>>()
       .toEqualTypeOf<number | null | undefined>()
+  })
+
+  test('Exact', () => {
+    interface Shape { name: string, age: number }
+    // exact match passes through untouched
+    expectTypeOf<Exact<Shape, Shape>>().toEqualTypeOf<Shape>()
+    // excess properties are poison-pilled (never) so literal assignment fails
+    expectTypeOf<Exact<Shape, Shape & { extra: boolean }>>()
+      .toEqualTypeOf<{ name: string, age: number, extra: never }>()
+    // nested shapes recurse
+    expectTypeOf<Exact<{ a: Shape }, { a: Shape & { extra: boolean } }>>()
+      .toEqualTypeOf<{ a: { name: string, age: number, extra: never } }>()
+    // tuple tail shape recurses
+    expectTypeOf<Exact<[string, Shape], [string, Shape & { extra: boolean }]>>()
+      .toEqualTypeOf<[string, { name: string, age: number, extra: never }]>()
+    // function shape recurses into the return shape
+    expectTypeOf<Exact<() => Shape, () => Shape & { extra: boolean }>>()
+      .toEqualTypeOf<() => { name: string, age: number, extra: never }>()
   })
 })

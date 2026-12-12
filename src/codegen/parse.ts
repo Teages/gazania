@@ -145,10 +145,22 @@ export class SchemaData {
       }
     }
 
-    // Fill in default scalars if not already defined in the schema
+    // Fill in default scalars if not already defined in the schema, honoring
+    // explicit scalar overrides (e.g. `scalars: { ID: 'number' }`) even when
+    // canonicalized SDL omits built-in `scalar ID` declarations.
     for (const [name, types] of Object.entries(DEFAULT_SCALARS)) {
       if (!this.scalarTypes[name]) {
-        this.scalarTypes[name] = { name, ...types }
+        const override = options?.scalars?.[name]
+        if (override !== undefined) {
+          this.scalarTypes[name] = {
+            name,
+            input: typeof override === 'string' ? override : override.input,
+            output: typeof override === 'string' ? override : override.output,
+          }
+        }
+        else {
+          this.scalarTypes[name] = { name, ...types }
+        }
       }
     }
   }

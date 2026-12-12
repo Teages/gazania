@@ -92,7 +92,9 @@ Extract all Gazania GraphQL operations and produce a persisted query manifest.
 gazania extract [options]
 ```
 
-The command scans your source files, finds all Gazania builder chains that produce a `DocumentNode` using type-aware detection, evaluates them at analysis time, and outputs a JSON manifest with each operation's body and SHA-256 hash. Vue (`.vue`) and Svelte (`.svelte`) single-file components are supported — each `<script>` block is extracted and processed independently.
+The command scans your source files, finds all Gazania builder chains that produce a `DocumentNode` using type-aware detection, evaluates them at analysis time, and outputs a JSON manifest with each operation's body and SHA-256 hash.
+
+Extraction runs on the TypeScript 7.1+ native compiler. Install `typescript` >= 7.1, or keep TypeScript 6.x and add `@typescript/native` >= 7.1 — Gazania loads `typescript/sync` first and falls back to `@typescript/native/sync`. Framework files (`.vue`, `.astro`, `.mdx`, …) are extracted through TypeScript content mappers registered under `contentMappers` in `tsconfig.json`, for example `vize` for `.vue`; extensions claimed by a mapper are added to the default include pattern automatically.
 
 Gazania uses type-aware detection to identify builder identifiers by type, supporting re-exported, aliased, and factory-created builders. The TypeScript config defaults to `tsconfig.json` in the config file's directory (or current directory).
 
@@ -102,7 +104,7 @@ Gazania uses type-aware detection to identify builder identifiers by type, suppo
 |---|---|---|---|---|
 | `--dir <path>` | `-d` | `string` | `src` | Directory to scan |
 | `--output <path>` | `-o` | `string` | stdout | Output file path. Use `-` for explicit stdout |
-| `--include <glob>` | | `string` | `**/*.{ts,tsx,js,jsx,vue,svelte}` | File pattern to include |
+| `--include <glob>` | | `string` | `**/*.{ts,tsx,js,jsx}` + `contentMappers` extensions | File pattern to include |
 | `--algorithm <alg>` | | `string` | `sha256` | Hash algorithm |
 | `--config <path>` | `-c` | `string` | | Path to config file |
 | `--tsconfig <path>` | | `string` | `tsconfig.json` | Path to TypeScript config file (default: tsconfig.json) |

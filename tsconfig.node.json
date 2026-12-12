@@ -8,6 +8,6 @@
     "esModuleInterop": true,
     "skipLibCheck": true
   },
-  "include": ["src/cli", "test", "src/config.ts"],
+  "include": ["src/cli", "src/content-mapper", "test", "src/config.ts"],
   "exclude": ["test/**/fixture"]
 }
