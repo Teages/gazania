@@ -94,7 +94,9 @@ if (command === 'generate') {
     })
   }
   catch (err) {
-    stderr.write(`${err instanceof Error ? err.message : String(err)}\n`)
+    stderr.write(`${err instanceof Error
+      ? err.message
+      : String(err)}\n`)
     exit(1)
   }
 }
@@ -148,13 +150,17 @@ else if (command === 'extract') {
       cwd: getCwd(),
       tsconfig: values.tsconfig,
       config: values.config,
-      ignoreCategories: ignoreCategories.length > 0 ? ignoreCategories : undefined,
+      ignoreCategories: ignoreCategories.length > 0
+        ? ignoreCategories
+        : undefined,
       schema: values.schema,
       strict: values.strict || undefined,
     })
   }
   catch (err) {
-    stderr.write(`${err instanceof Error ? err.message : String(err)}\n`)
+    stderr.write(`${err instanceof Error
+      ? err.message
+      : String(err)}\n`)
     exit(1)
   }
 }

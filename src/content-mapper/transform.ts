@@ -58,7 +58,16 @@ export function transformSchema(content: string, options: SchemaTransformOptions
     // The generated module is not a lexicographic transform of the SDL, so the
     // whole file is one atom: diagnostics in the virtual text (or in files
     // importing it) land on the schema file.
-    mappings: [[0, text.length, 0, content.length, spanMapKind.Atom, spanMapFeature.All]],
+    mappings: [
+      [
+        0,
+        text.length,
+        0,
+        content.length,
+        spanMapKind.Atom,
+        spanMapFeature.All,
+      ],
+    ],
   }
 }
 
@@ -68,7 +77,10 @@ function generateModule(
 ): { text: string, diagnostics: MapperDiagnostic[] } {
   const document = parseDocument(content)
   if ('error' in document) {
-    return { text: EMPTY_MODULE, diagnostics: [document.error] }
+    return {
+      text: EMPTY_MODULE,
+      diagnostics: [document.error],
+    }
   }
 
   const unsupported = document.value.definitions.filter(
@@ -78,9 +90,13 @@ function generateModule(
     return {
       text: EMPTY_MODULE,
       diagnostics: unsupported.map(definition => ({
-        messageText: `A ${definition.kind === Kind.OPERATION_DEFINITION ? 'GraphQL operation' : 'GraphQL fragment'} cannot live in a ${SCHEMA_EXTENSION} schema file. Move it to a document file, or write it with the gazania builder API.`,
+        messageText: `A ${definition.kind === Kind.OPERATION_DEFINITION
+          ? 'GraphQL operation'
+          : 'GraphQL fragment'} cannot live in a ${SCHEMA_EXTENSION} schema file. Move it to a document file, or write it with the gazania builder API.`,
         start: definition.loc?.start ?? 0,
-        length: definition.loc ? definition.loc.end - definition.loc.start : 0,
+        length: definition.loc
+          ? definition.loc.end - definition.loc.start
+          : 0,
         code: DiagnosticCode.OperationsInSchema,
       })),
     }
@@ -109,7 +125,9 @@ function generateModule(
   catch (error) {
     return {
       text: EMPTY_MODULE,
-      diagnostics: [graphqlErrorToDiagnostic(error, content)],
+      diagnostics: [
+        graphqlErrorToDiagnostic(error, content),
+      ],
     }
   }
 
@@ -131,17 +149,23 @@ function generateTypes(
   catch (error) {
     return {
       text: EMPTY_MODULE,
-      diagnostics: [graphqlErrorToDiagnostic(error, originalContent)],
+      diagnostics: [
+        graphqlErrorToDiagnostic(error, originalContent),
+      ],
     }
   }
 }
 
 function parseDocument(content: string): { value: DocumentNode } | { error: MapperDiagnostic } {
   try {
-    return { value: parse(content) }
+    return {
+      value: parse(content),
+    }
   }
   catch (error) {
-    return { error: graphqlErrorToDiagnostic(error, content) }
+    return {
+      error: graphqlErrorToDiagnostic(error, content),
+    }
   }
 }
 
@@ -164,7 +188,9 @@ function graphqlErrorToDiagnostic(error: unknown, content: string): MapperDiagno
     }
     const start = error.positions?.[0] ?? 0
     const length = start < content.length
-      ? ((content.codePointAt(start) ?? 0) > 0xFFFF ? 2 : 1)
+      ? ((content.codePointAt(start) ?? 0) > 0xFFFF
+          ? 2
+          : 1)
       : 0
     return {
       messageText: error.message,
@@ -182,5 +208,7 @@ function graphqlErrorToDiagnostic(error: unknown, content: string): MapperDiagno
 }
 
 function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return error instanceof Error
+    ? error.message
+    : String(error)
 }

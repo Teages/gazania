@@ -96,8 +96,14 @@ if (import.meta.vitest) {
 
     it('directives appends directives', () => {
       const d = createFieldDollar()
-      d.directives(['@skip', { if: true }])
-      d.directives(['@include', { if: false }])
+      d.directives([
+        '@skip',
+        { if: true },
+      ])
+      d.directives([
+        '@include',
+        { if: false },
+      ])
       expect(d._directives).toHaveLength(2)
     })
 

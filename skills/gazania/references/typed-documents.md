@@ -11,9 +11,11 @@ import type { ResultOf } from 'gazania'
 
 const userQuery = gazania.query('GetUser')
   .vars({ id: 'Int!' })
-  .select(($, vars) => $.select([{
-    user: $ => $.args({ id: vars.id }).select(['id', 'name', 'email']),
-  }]))
+  .select(($, vars) => $.select([
+    {
+      user: $ => $.args({ id: vars.id }).select(['id', 'name', 'email']),
+    }
+  ]))
 
 type UserResult = ResultOf<typeof userQuery>
 // { user: { id: number, name: string, email: string } }
@@ -87,9 +89,11 @@ const query: TypedDocumentNode<
   { id: number }
 > = gazania.query('GetUser')
   .vars({ id: 'Int!' })
-  .select(($, vars) => $.select([{
-    user: $ => $.args({ id: vars.id }).select(['id', 'name']),
-  }]))
+  .select(($, vars) => $.select([
+    {
+      user: $ => $.args({ id: vars.id }).select(['id', 'name']),
+    }
+  ]))
 ```
 
 In practice, you rarely need the explicit annotation — the type is inferred automatically.

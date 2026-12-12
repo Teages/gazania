@@ -1,4 +1,6 @@
 ignoreWorkspaceRootCheck: true
+
+minimumReleaseAgeExcludePrune: true
 minimumReleaseAgeExclude:
   - '@typescript/typescript-aix-ppc64@7.1.0-beta'
   - '@typescript/typescript-android-arm64@7.1.0-beta'
@@ -22,15 +24,16 @@ minimumReleaseAgeExclude:
   - '@typescript/typescript-win32-arm64@7.1.0-beta'
   - '@typescript/typescript-win32-x64@7.1.0-beta'
   - typescript@7.1.0-beta
-shellEmulator: true
 
 trustPolicy: no-downgrade
+trustPolicyIgnoreAfter: 10080
+shellEmulator: true
+
 packages:
   - playground
   - docs
   - examples/*
 
-trustPolicyIgnoreAfter: 10080
 allowBuilds:
   '@parcel/watcher': true
   esbuild: true

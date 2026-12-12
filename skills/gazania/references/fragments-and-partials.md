@@ -36,12 +36,14 @@ Use the spread syntax inside `.select()`:
 ```ts
 const query = gazania.query('GetUser')
   .vars({ id: 'Int!' })
-  .select(($, vars) => $.select([{
-    user: $ => $.args({ id: vars.id }).select([
-      ...userPartial(vars),
-      '__typename',
-    ]),
-  }]))
+  .select(($, vars) => $.select([
+    {
+      user: $ => $.args({ id: vars.id }).select([
+        ...userPartial(vars),
+        '__typename',
+      ]),
+    }
+  ]))
 ```
 
 ### Pass directives at the spread site
@@ -50,7 +52,12 @@ Directives here are applied to the fragment spread (`...UserFields @cached(ttl: 
 
 ```ts
 [
-  ...userPartial(vars, [['@cached', { ttl: 30 }]])
+  ...userPartial(vars, [
+    [
+      '@cached',
+      { ttl: 30 }
+    ]
+  ])
 ]
 ```
 
@@ -63,7 +70,12 @@ const userPartial = gazania.partial('UserFields')
   .select(($, vars) => $.select([
     'id',
     'name',
-    { email: $ => $.directives(['@include', { if: vars.includeEmail }]) },
+    {
+      email: $ => $.directives([
+        '@include',
+        { if: vars.includeEmail }
+      ])
+    },
   ]))
 ```
 
@@ -77,12 +89,14 @@ const userBasicFields = gazania.section('UserBasicFields')
   .select($ => $.select(['id', 'name', 'email']))
 
 const query = gazania.query('GetUsers')
-  .select($ => $.select([{
-    users: $ => $.select([
-      ...userBasicFields({}),
-      '__typename',
-    ]),
-  }]))
+  .select($ => $.select([
+    {
+      users: $ => $.select([
+        ...userBasicFields({}),
+        '__typename',
+      ]),
+    }
+  ]))
 ```
 
 The query result exposes `id`, `name`, and `email` directly on the `user` field, without using `readFragment()`.

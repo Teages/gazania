@@ -22,10 +22,14 @@ export async function runGenerate(options: GenerateCommandOptions = {}): Promise
   let schemaConfigs: SchemaConfig[]
 
   if (options.schema && options.output) {
-    schemaConfigs = [{ schema: options.schema, output: options.output }]
+    schemaConfigs = [
+      { schema: options.schema, output: options.output },
+    ]
   }
   else {
-    const configCwd = options.config ? dirname(resolve(options.config)) : cwd
+    const configCwd = options.config
+      ? dirname(resolve(options.config))
+      : cwd
     const config = await loadConfig(configCwd)
 
     if (!config) {
@@ -47,11 +51,17 @@ export async function runGenerate(options: GenerateCommandOptions = {}): Promise
         )
       }
       const base = config.schemas[0]!
-      schemaConfigs = [{
-        ...base,
-        ...(options.schema ? { schema: options.schema } : {}),
-        ...(options.output ? { output: options.output } : {}),
-      }]
+      schemaConfigs = [
+        {
+          ...base,
+          ...(options.schema
+            ? { schema: options.schema }
+            : {}),
+          ...(options.output
+            ? { output: options.output }
+            : {}),
+        },
+      ]
     }
     else {
       schemaConfigs = config.schemas
@@ -79,7 +89,12 @@ async function generateOne(
 
   const sdl = await resolveSchema(source)
   const sourceHash = await computeSchemaSourceHash(sdl)
-  const code = generate({ source: sdl, scalars: schemaConfig.scalars, url, sourceHash })
+  const code = generate({
+    source: sdl,
+    scalars: schemaConfig.scalars,
+    url,
+    sourceHash,
+  })
 
   await mkdir(dirname(outputPath), { recursive: true })
   await writeFile(outputPath, code, 'utf-8')
@@ -88,7 +103,9 @@ async function generateOne(
 }
 
 function makeLogger(silent: boolean): (msg: string) => void {
-  return silent ? () => {} : (msg: string) => console.log(msg)
+  return silent
+    ? () => {}
+    : (msg: string) => console.log(msg)
 }
 
 if (import.meta.vitest) {

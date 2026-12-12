@@ -22,13 +22,22 @@ export function parseValue(value: unknown): ValueNode {
 
   if (typeof value === 'function') {
     // EnumPackage: () => string
-    return { kind: Kind.ENUM, value: value() }
+    return {
+      kind: Kind.ENUM,
+      value: value(),
+    }
   }
 
   if (typeof value === 'number') {
     return Number.isInteger(value)
-      ? { kind: Kind.INT, value: String(value) }
-      : { kind: Kind.FLOAT, value: String(value) }
+      ? {
+          kind: Kind.INT,
+          value: String(value),
+        }
+      : {
+          kind: Kind.FLOAT,
+          value: String(value),
+        }
   }
 
   if (typeof value === 'string') {
@@ -44,7 +53,10 @@ export function parseValue(value: unknown): ValueNode {
   }
 
   if (Array.isArray(value)) {
-    return { kind: Kind.LIST, values: value.map(parseValue) }
+    return {
+      kind: Kind.LIST,
+      values: value.map(parseValue),
+    }
   }
 
   if (typeof value === 'object') {

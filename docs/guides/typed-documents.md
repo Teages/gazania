@@ -11,13 +11,15 @@ import type { ResultOf } from 'gazania'
 
 const userQuery = gazania.query('GetUser')
   .vars({ id: 'Int!' })
-  .select(($, vars) => $.select([{
-    user: $ => $.args({ id: vars.id }).select([
-      'id',
-      'name',
-      'email',
-    ]),
-  }]))
+  .select(($, vars) => $.select([
+    {
+      user: $ => $.args({ id: vars.id }).select([
+        'id',
+        'name',
+        'email',
+      ]),
+    }
+  ]))
 
 type UserResult = ResultOf<typeof userQuery>
 // { user: { id: number, name: string, email: string } }
@@ -55,15 +57,17 @@ import type { VariablesOf } from 'gazania'
 
 const addSaying = gazania.mutation('AddSaying')
   .vars({ ownerId: 'Int!', content: 'String!', category: 'CategoryEnum!' })
-  .select(($, vars) => $.select([{
-    addSaying: $ => $.args({
-      ownerId: vars.ownerId,
-      input: {
-        content: vars.content,
-        category: vars.category,
-      },
-    }).select(['id']),
-  }]))
+  .select(($, vars) => $.select([
+    {
+      addSaying: $ => $.args({
+        ownerId: vars.ownerId,
+        input: {
+          content: vars.content,
+          category: vars.category,
+        },
+      }).select(['id']),
+    }
+  ]))
 
 type AddSayingVars = VariablesOf<typeof addSaying>
 // { ownerId: number, content: string, category: 'funny' | 'jokes' | 'serious' }
@@ -97,9 +101,11 @@ const query: TypedDocumentNode<
   { id: number }
 > = gazania.query('GetUser')
   .vars({ id: 'Int!' })
-  .select(($, vars) => $.select([{
-    user: $ => $.args({ id: vars.id }).select(['id', 'name']),
-  }]))
+  .select(($, vars) => $.select([
+    {
+      user: $ => $.args({ id: vars.id }).select(['id', 'name']),
+    }
+  ]))
 ```
 
 ### Client integration
@@ -126,9 +132,14 @@ Directives like `@skip` or `@include` make the field potentially absent, so the 
 
 ```ts
 const skipQuery = gazania.query('SkipQuery')
-  .select($ => $.select([{
-    hello: $ => $.directives(['@skip', { if: true }]),
-  }]))
+  .select($ => $.select([
+    {
+      hello: $ => $.directives([
+        '@skip',
+        { if: true }
+      ]),
+    }
+  ]))
 
 type SkipResult = ResultOf<typeof skipQuery>
 // { hello: string | null | undefined }

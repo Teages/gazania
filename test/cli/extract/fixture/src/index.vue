@@ -16,12 +16,14 @@ const GetUsersQuery = gazania.query('GetUsers_Vue').select($ =>
 )
 
 const _WithFragmentQuery = gazania.query('GetUsersWithFragment_Vue')
-  .select($ => $.select([{
-    users: $ => $.select([
-      ...UserPartial({}),
-      ...UserSection({}),
-    ]),
-  }]))
+  .select($ => $.select([
+    {
+      users: $ => $.select([
+        ...UserPartial({}),
+        ...UserSection({}),
+      ]),
+    },
+  ]))
 
 onMounted(async () => {
   try {
@@ -29,7 +31,9 @@ onMounted(async () => {
     users.value = (data as { users?: Array<{ id: string, name: string }> }).users ?? []
   }
   catch (err) {
-    error.value = err instanceof Error ? err.message : String(err)
+    error.value = err instanceof Error
+      ? err.message
+      : String(err)
   }
   finally {
     loading.value = false

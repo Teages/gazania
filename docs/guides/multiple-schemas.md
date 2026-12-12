@@ -51,14 +51,18 @@ const apiB = createGazania('https://api-b.example.com/graphql')
 
 // Each instance is typed for its own schema
 const usersQuery = apiA.query('GetUsers')
-  .select($ => $.select([{
-    users: $ => $.select(['id', 'name']),
-  }]))
+  .select($ => $.select([
+    {
+      users: $ => $.select(['id', 'name']),
+    }
+  ]))
 
 const productsQuery = apiB.query('GetProducts')
-  .select($ => $.select([{
-    products: $ => $.select(['id', 'title', 'price']),
-  }]))
+  .select($ => $.select([
+    {
+      products: $ => $.select(['id', 'title', 'price']),
+    }
+  ]))
 ```
 
 ### Passing schema types directly

@@ -54,7 +54,9 @@ function replaceWildcardCharacter(match: string, singleAsteriskRegexFragment: st
   if (match === '*') {
     return singleAsteriskRegexFragment
   }
-  return match === '?' ? '[^/]' : `\\${match}`
+  return match === '?'
+    ? '[^/]'
+    : `\\${match}`
 }
 
 /** Return the normalized root prefix (`'/'`, `'C:/'`, `'//server/share/'`, or `''`). */
@@ -66,7 +68,9 @@ export function getRootPrefix(slashesPath: string): string {
     if (uncMatch) {
       const server = uncMatch[1]!
       const share = uncMatch[2]
-      return share ? `//${server}/${share}/` : `//${server}/`
+      return share
+        ? `//${server}/${share}/`
+        : `//${server}/`
     }
     return '/'
   }
@@ -114,7 +118,9 @@ export function combineAbsolute(currentDirectory: string, path: string): string 
     return normalizePath(path)
   }
   const base = normalizePath(currentDirectory)
-  return normalizePath(base.endsWith('/') ? `${base}${path}` : `${base}/${path}`)
+  return normalizePath(base.endsWith('/')
+    ? `${base}${path}`
+    : `${base}/${path}`)
 }
 
 /** Resolve `spec` against `basePath` into normalized absolute components. */
@@ -135,7 +141,9 @@ function getNormalizedPathComponents(spec: string, basePath: string): string[] {
   }
   // Root component without its trailing separator (`''` for `'/'`, `'C:'` for
   // `'C:/'`, `'//server/share'` for `'//server/share/'`).
-  const rootComponent = root.endsWith('/') ? root.slice(0, -1) : root
+  const rootComponent = root.endsWith('/')
+    ? root.slice(0, -1)
+    : root
   return [rootComponent, ...components]
 }
 
@@ -218,5 +226,7 @@ export function getRegularExpressionsForWildcards(specs: readonly string[] | und
     .filter(spec => !!spec)
     .map(spec => getSubPatternFromSpec(spec, basePath, usage))
     .filter((pattern): pattern is string => pattern !== undefined)
-  return patterns.length > 0 ? patterns : undefined
+  return patterns.length > 0
+    ? patterns
+    : undefined
 }

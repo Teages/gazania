@@ -31,10 +31,12 @@ $.select(['id', 'name', 'email', '__typename'])
 When a field callback returns a dollar without calling `.select()`, the field is treated as a scalar:
 
 ```ts
-$.select([{
-  hello: $ => $.args({ name: 'world' }),
+$.select([
+  {
+    hello: $ => $.args({ name: 'world' }),
   // hello is scalar — no .select() needed
-}])
+  }
+])
 ```
 
 ## Object fields
@@ -42,11 +44,17 @@ $.select([{
 Select object fields by providing a callback that calls `.select()`:
 
 ```ts
-$.select([{
-  user: $ => $.select(['id', 'name', {
-    address: a => a.select(['city', 'country']),
-  }]),
-}])
+$.select([
+  {
+    user: $ => $.select([
+      'id',
+      'name',
+      {
+        address: a => a.select(['city', 'country']),
+      }
+    ]),
+  }
+])
 ```
 
 The callback receives a field dollar for the object type, letting you nest selections as deeply as needed.
@@ -56,9 +64,11 @@ The callback receives a field dollar for the object type, letting you nest selec
 Use `.args()` to pass arguments to a field:
 
 ```ts
-$.select([{
-  user: $ => $.args({ id: 1 }).select(['id', 'name']),
-}])
+$.select([
+  {
+    user: $ => $.args({ id: 1 }).select(['id', 'name']),
+  }
+])
 ```
 
 ### Argument types
@@ -78,12 +88,14 @@ Arguments can be:
 For object fields, chain `.args()` before `.select()`:
 
 ```ts
-$.select([{
-  users: $ => $.args({ limit: 10, offset: 0 }).select([
-    'id',
-    'name',
-  ]),
-}])
+$.select([
+  {
+    users: $ => $.args({ limit: 10, offset: 0 }).select([
+      'id',
+      'name',
+    ]),
+  }
+])
 ```
 
 ## Directives
@@ -93,18 +105,32 @@ $.select([{
 Add directives to fields with `.directives()`:
 
 ```ts
-$.select([{
-  email: $ => $.directives(['@include', { if: true }]),
-}])
+$.select([
+  {
+    email: $ => $.directives([
+      '@include',
+      { if: true }
+    ]),
+  }
+])
 ```
 
 The directive syntax is a tuple of `[directiveName, arguments?]`:
 
 ```ts
 [
-  ['@skip', { if: true }], // @skip(if: true)
-  ['@include', { if: false }], // @include(if: false)
-  ['@cached', { ttl: 60 }], // @cached(ttl: 60)
+  [
+    '@skip',
+    { if: true }
+  ], // @skip(if: true)
+  [
+    '@include',
+    { if: false }
+  ], // @include(if: false)
+  [
+    '@cached',
+    { ttl: 60 }
+  ], // @cached(ttl: 60)
   ['@deprecated'], // @deprecated (no args)
 ]
 ```
@@ -112,11 +138,19 @@ The directive syntax is a tuple of `[directiveName, arguments?]`:
 Multiple directives can be chained:
 
 ```ts
-$.select([{
-  field: $ => $
-    .directives(['@skip', { if: true }])
-    .directives(['@cached', { ttl: 30 }]),
-}])
+$.select([
+  {
+    field: $ => $
+      .directives([
+        '@skip',
+        { if: true }
+      ])
+      .directives([
+        '@cached',
+        { ttl: 30 }
+      ]),
+  }
+])
 ```
 
 ### Directives with variables
@@ -130,7 +164,10 @@ gazania.query('ConditionalQuery')
     'id',
     'name',
     {
-      email: $ => $.directives(['@include', { if: vars.includeEmail }]),
+      email: $ => $.directives([
+        '@include',
+        { if: vars.includeEmail }
+      ]),
     },
   ]))
 ```
@@ -140,15 +177,17 @@ gazania.query('ConditionalQuery')
 Use the `'... on TypeName'` syntax for inline fragments on union or interface types:
 
 ```ts
-$.select([{
-  searchResults: $ => $.select([
-    '__typename',
-    {
-      '... on User': u => u.select(['id', 'name']),
-      '... on Post': p => p.select(['id', 'title', 'body']),
-    },
-  ]),
-}])
+$.select([
+  {
+    searchResults: $ => $.select([
+      '__typename',
+      {
+        '... on User': u => u.select(['id', 'name']),
+        '... on Post': p => p.select(['id', 'title', 'body']),
+      },
+    ]),
+  }
+])
 ```
 
 This produces:
@@ -173,10 +212,12 @@ searchResults {
 Create field aliases using the `'alias: fieldName'` syntax:
 
 ```ts
-$.select([{
-  'firstUser: user': $ => $.args({ id: 1 }).select(['name']),
-  'secondUser: user': $ => $.args({ id: 2 }).select(['name']),
-}])
+$.select([
+  {
+    'firstUser: user': $ => $.args({ id: 1 }).select(['name']),
+    'secondUser: user': $ => $.args({ id: 2 }).select(['name']),
+  }
+])
 ```
 
 This produces:
@@ -195,12 +236,16 @@ secondUser: user(id: 2) {
 Within field callbacks, you can also access `.enum()` from the field dollar:
 
 ```ts
-$.select([{
-  sayings: $ => $.args({ category: $.enum('funny') }).select([
-    'id',
-    'content',
-  ]),
-}])
+$.select([
+  {
+    sayings: $ => $.args({
+      category: $.enum('funny')
+    }).select([
+      'id',
+      'content',
+    ]),
+  }
+])
 ```
 
 This is equivalent to using `gazania.enum()` but conveniently accessible within the selection context.

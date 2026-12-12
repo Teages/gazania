@@ -161,9 +161,11 @@ await writeFile('src/schema.ts', code)
 
     const query = gazania.query('GetUser')
       .vars({ id: 'Int!' })
-      .select(($, vars) => $.select([{
-        user: $ => $.args({ id: vars.id }).select(['id', 'name']),
-      }]))
+      .select(($, vars) => $.select([
+        {
+          user: $ => $.args({ id: vars.id }).select(['id', 'name']),
+        }
+      ]))
     ```
 
 4. **Regenerate on schema changes**: re-run the generate command when the schema changes.

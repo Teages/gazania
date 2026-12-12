@@ -66,6 +66,8 @@ export default defineConfig({
       pattern: 'https://github.com/Teages/gazania/edit/main/docs/:path',
     },
 
-    outline: { level: [2, 3] },
+    outline: {
+      level: [2, 3],
+    },
   },
 })

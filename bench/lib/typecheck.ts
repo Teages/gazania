@@ -23,7 +23,9 @@ export const COMPILER_OPTIONS: ts.CompilerOptions = {
   skipLibCheck: true,
   noEmit: true,
   types: ['vitest/importMeta'],
-  typeRoots: [resolve(projectRoot, 'node_modules')],
+  typeRoots: [
+    resolve(projectRoot, 'node_modules'),
+  ],
 }
 
 export interface TypeCheckResult {
@@ -83,6 +85,9 @@ export function createTypeCheck(virtualFile: string) {
     const diagnostics = program.getSemanticDiagnostics()
     const durationMs = performance.now() - start
 
-    return { diagnostics: [...diagnostics], durationMs }
+    return {
+      diagnostics: [...diagnostics],
+      durationMs,
+    }
   }
 }

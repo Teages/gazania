@@ -57,11 +57,13 @@ describe('types/list-variable (issue #34)', () => {
 
     gazania.query('BadQuery')
       .vars({ id: 'String!' })
-      .select(($, vars) => $.select([{
-        itemsById: $ => $.args({
+      .select(($, vars) => $.select([
+        {
+          itemsById: $ => $.args({
           // @ts-expect-error GraphQL §5.8.5: scalar variables cannot satisfy list arguments
-          ids: vars.id,
-        }).select(['id']),
-      }]))
+            ids: vars.id,
+          }).select(['id']),
+        },
+      ]))
   })
 })

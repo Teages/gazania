@@ -134,7 +134,10 @@ export function collectBuilderNamesByType(
   }
 
   sourceFile.forEachChild(visit)
-  return { builderNames: Array.from(builderNames), namespace }
+  return {
+    builderNames: Array.from(builderNames),
+    namespace,
+  }
 }
 
 export function collectBuilderNamesForFile(

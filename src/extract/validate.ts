@@ -110,7 +110,10 @@ export function validateManifest(
 
     const mergedDoc: DocumentNode = {
       kind: Kind.DOCUMENT,
-      definitions: [...opDoc.definitions, ...fragmentDefs],
+      definitions: [
+        ...opDoc.definitions,
+        ...fragmentDefs,
+      ],
     }
 
     const ruleErrors = validate(schema, mergedDoc, specifiedRules)
@@ -218,7 +221,11 @@ if (import.meta.vitest) {
     const { buildSchema } = await import('graphql')
 
     function makeLoc() {
-      return { file: 'test.ts', start: { line: 1, column: 1, offset: 0 }, end: { line: 1, column: 1, offset: 0 } }
+      return {
+        file: 'test.ts',
+        start: { line: 1, column: 1, offset: 0 },
+        end: { line: 1, column: 1, offset: 0 },
+      }
     }
 
     function makeManifest(
@@ -227,10 +234,31 @@ if (import.meta.vitest) {
     ): ExtractManifest {
       return {
         operations: Object.fromEntries(
-          Object.entries(ops).map(([k, v]) => [k, { body: v, hash: '', locs: [makeLoc()] }]),
+          Object.entries(ops).map(([k, v]) => [
+            k,
+            {
+              body: v,
+              hash: '',
+              locs: [
+                makeLoc(),
+              ],
+            },
+          ]),
         ),
         fragments: Object.fromEntries(
-          Object.entries(frags).map(([k, v]) => [k, { body: v, hash: '', locs: [{ ...makeLoc(), fragmentMode: 'fragment' as const }] }]),
+          Object.entries(frags).map(([k, v]) => [
+            k,
+            {
+              body: v,
+              hash: '',
+              locs: [
+                {
+                  ...makeLoc(),
+                  fragmentMode: 'fragment' as const,
+                },
+              ],
+            },
+          ]),
         ),
       }
     }
@@ -415,7 +443,11 @@ if (import.meta.vitest) {
     const { buildSchema } = await import('graphql')
 
     function makeLoc() {
-      return { file: 'test.ts', start: { line: 1, column: 1, offset: 0 }, end: { line: 1, column: 1, offset: 0 } }
+      return {
+        file: 'test.ts',
+        start: { line: 1, column: 1, offset: 0 },
+        end: { line: 1, column: 1, offset: 0 },
+      }
     }
 
     function makeManifestWithHash(
@@ -424,10 +456,33 @@ if (import.meta.vitest) {
     ): ExtractManifest {
       return {
         operations: Object.fromEntries(
-          Object.entries(ops).map(([k, v]) => [k, { body: v.body, hash: '', locs: [makeLoc()], schemaHash: v.schemaHash }]),
+          Object.entries(ops).map(([k, v]) => [
+            k,
+            {
+              body: v.body,
+              hash: '',
+              locs: [
+                makeLoc(),
+              ],
+              schemaHash: v.schemaHash,
+            },
+          ]),
         ),
         fragments: Object.fromEntries(
-          Object.entries(frags).map(([k, v]) => [k, { body: v.body, hash: '', locs: [{ ...makeLoc(), fragmentMode: 'fragment' as const }], schemaHash: v.schemaHash }]),
+          Object.entries(frags).map(([k, v]) => [
+            k,
+            {
+              body: v.body,
+              hash: '',
+              locs: [
+                {
+                  ...makeLoc(),
+                  fragmentMode: 'fragment' as const,
+                },
+              ],
+              schemaHash: v.schemaHash,
+            },
+          ]),
         ),
       }
     }

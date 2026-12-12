@@ -136,7 +136,13 @@ if (import.meta.vitest) {
   describe('defineConfig', () => {
     it('returns config as-is', () => {
       const config = defineConfig({
-        schemas: [{ schema: 'https://api.example.com/graphql', output: './schema.d.ts', scalars: { DateTime: 'string' } }],
+        schemas: [
+          {
+            schema: 'https://api.example.com/graphql',
+            output: './schema.d.ts',
+            scalars: { DateTime: 'string' },
+          },
+        ],
       })
       expect(config.schemas).toHaveLength(1)
       expect(config.schemas[0]!.schema).toBe('https://api.example.com/graphql')
@@ -145,7 +151,9 @@ if (import.meta.vitest) {
 
     it('returns config with extract options as-is', () => {
       const config = defineConfig({
-        schemas: [{ schema: 'https://api.example.com/graphql', output: './schema.d.ts' }],
+        schemas: [
+          { schema: 'https://api.example.com/graphql', output: './schema.d.ts' },
+        ],
         extract: { dir: 'lib', algorithm: 'sha512', tsconfig: 'tsconfig.build.json' },
       })
       expect(config.extract?.dir).toBe('lib')

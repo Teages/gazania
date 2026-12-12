@@ -130,7 +130,12 @@ describe('collectBuilderNamesForFile (integration)', () => {
   it('returns empty for missing file in virtual project', () => {
     const system = createTestingSystem({
       '/vfs/tsconfig.json': JSON.stringify({
-        compilerOptions: { target: 'esnext', module: 'esnext', moduleResolution: 'bundler', strict: true },
+        compilerOptions: {
+          target: 'esnext',
+          module: 'esnext',
+          moduleResolution: 'bundler',
+          strict: true,
+        },
         files: ['/vfs/a.ts'],
       }),
       '/vfs/a.ts': 'export const x = 1',

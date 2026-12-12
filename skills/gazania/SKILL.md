@@ -41,10 +41,16 @@ query GetHello {
 ```ts
 const FindAdminQuery = gazania.query('FindAdmin')
   .vars({ name: 'String!' })
-  .select(($, vars) => $.select([{
-    users: $ => $.args({ name: vars.name, first: 1, role: gazania.enum('ADMIN') })
-      .select(['id', 'name', 'email']),
-  }]))
+  .select(($, vars) => $.select([
+    {
+      users: $ => $.args({
+        name: vars.name,
+        first: 1,
+        role: gazania.enum('ADMIN')
+      })
+        .select(['id', 'name', 'email']),
+    }
+  ]))
 ```
 
 ```graphql
@@ -63,18 +69,26 @@ query FindAdmin($name: String!) {
 const WithDirectiveQuery = gazania.query('WithDirective')
   .vars({ includeEmail: 'Boolean!' })
   .directives(vars => [
-    ['@cache', { disable: vars.includeEmail }],
+    [
+      '@cache',
+      { disable: vars.includeEmail }
+    ],
   ])
-  .select(($, vars) => $.select([{
-    users: $ => $.args({ first: 1 })
-      .select([
-        'id',
-        'name',
-        {
-          email: $ => $.directives(['@include', { if: vars.includeEmail }]),
-        }
-      ]),
-  }]))
+  .select(($, vars) => $.select([
+    {
+      users: $ => $.args({ first: 1 })
+        .select([
+          'id',
+          'name',
+          {
+            email: $ => $.directives([
+              '@include',
+              { if: vars.includeEmail }
+            ]),
+          }
+        ]),
+    }
+  ]))
 ```
 
 ```graphql
@@ -95,12 +109,14 @@ const UserBasicInfo_UserFragment = gazania.partial('UserBasicInfo_User')
   .select(['id', 'name', 'email'])
 
 const UserBasicInfoQuery = gazania.query('UserBasicInfo')
-  .select(($, vars) => $.select([{
-    users: $ => $.args({ first: 1 })
-      .select([
-        ...UserBasicInfo_UserFragment(vars)
-      ]),
-  }]))
+  .select(($, vars) => $.select([
+    {
+      users: $ => $.args({ first: 1 })
+        .select([
+          ...UserBasicInfo_UserFragment(vars)
+        ]),
+    }
+  ]))
 ```
 
 ```graphql

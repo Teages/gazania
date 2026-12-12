@@ -18,7 +18,9 @@ function makeTSConfig() {
       // TS 7 has no baseUrl: `paths` targets resolve against the tsconfig
       // directory, so point straight at the repo's gazania entry.
       paths: {
-        gazania: [join(projectRoot, 'src', 'index.ts')],
+        gazania: [
+          join(projectRoot, 'src', 'index.ts'),
+        ],
       },
     },
     include: ['src'],
@@ -39,7 +41,12 @@ export const schemas = { anilist, cytoid }`,
 const doc = schemas.anilist.query('GetAnime').select($ => $.select(['id', 'title']))`,
     }
     const fs = createTestingSystem(files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: `${baseDir}/tsconfig.json`, fs })
+    const { manifest } = await extract({
+      dir: `${baseDir}/src`,
+      hash: sha256,
+      tsconfig: `${baseDir}/tsconfig.json`,
+      fs,
+    })
     expect(manifest.operations).toHaveProperty('GetAnime')
     expect(manifest.operations.GetAnime.body).toContain('query GetAnime')
     expect(manifest.operations.GetAnime.body).toContain('id')
@@ -57,7 +64,12 @@ export const schemas = { anilist, cytoid }`,
 const doc = schemas.cytoid.query('GetLevel').select($ => $.select(['id', 'name']))`,
     }
     const fs = createTestingSystem(files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: `${baseDir}/tsconfig.json`, fs })
+    const { manifest } = await extract({
+      dir: `${baseDir}/src`,
+      hash: sha256,
+      tsconfig: `${baseDir}/tsconfig.json`,
+      fs,
+    })
     expect(manifest.operations).toHaveProperty('GetLevel')
     expect(manifest.operations.GetLevel.body).toContain('query GetLevel')
   })
@@ -74,7 +86,12 @@ const anime = schemas.anilist.query('GetAnime').select($ => $.select(['title']))
 const level = schemas.cytoid.query('GetLevel').select($ => $.select(['name']))`,
     }
     const fs = createTestingSystem(files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: `${baseDir}/tsconfig.json`, fs })
+    const { manifest } = await extract({
+      dir: `${baseDir}/src`,
+      hash: sha256,
+      tsconfig: `${baseDir}/tsconfig.json`,
+      fs,
+    })
     expect(manifest.operations).toHaveProperty('GetAnime')
     expect(manifest.operations).toHaveProperty('GetLevel')
   })
@@ -87,7 +104,12 @@ const schemas = { g: createGazania('https://example.com/graphql') }
 const doc = schemas.g.query('InlineObj').select($ => $.select(['id']))`,
     }
     const fs = createTestingSystem(files)
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: `${baseDir}/tsconfig.json`, fs })
+    const { manifest } = await extract({
+      dir: `${baseDir}/src`,
+      hash: sha256,
+      tsconfig: `${baseDir}/tsconfig.json`,
+      fs,
+    })
     expect(manifest.operations).toHaveProperty('InlineObj')
   })
 })
@@ -109,7 +131,12 @@ describe('type-aware extract: name shadowing (local var shadows global)', () => 
 const result = schema.select(() => ['field'])`,
     }
     const fs = createTestingSystem(files)
-    const { manifest, skipped } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: `${baseDir}/tsconfig.json`, fs })
+    const { manifest, skipped } = await extract({
+      dir: `${baseDir}/src`,
+      hash: sha256,
+      tsconfig: `${baseDir}/tsconfig.json`,
+      fs,
+    })
     expect(Object.keys(manifest.operations)).toHaveLength(0)
     expect(Object.keys(manifest.fragments)).toHaveLength(0)
     expect(skipped).toHaveLength(0)
@@ -128,7 +155,12 @@ const result = schema.select(() => ['field'])`,
       [`${baseDir}/src/query.ts`]: `const doc = schema.query('GlobalQuery').select($ => $.select(['id']))`,
     }
     const fs = createTestingSystem(files)
-    const { manifest, skipped } = await extract({ dir: `${baseDir}/src`, hash: sha256, tsconfig: `${baseDir}/tsconfig.json`, fs })
+    const { manifest, skipped } = await extract({
+      dir: `${baseDir}/src`,
+      hash: sha256,
+      tsconfig: `${baseDir}/tsconfig.json`,
+      fs,
+    })
     expect(manifest.operations).toHaveProperty('GlobalQuery')
     expect(Object.keys(manifest.operations)).toHaveLength(1)
     expect(skipped).toHaveLength(0)

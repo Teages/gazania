@@ -3,13 +3,18 @@ import { MediaContentFragment } from '~/components/MediaContent.vue'
 
 const query = schema.query('FetchAnime')
   .vars({ id: 'Int = 127549' })
-  .select(($, vars) => $.select([{
-    Media: $ => $.args({ id: vars.id, type: schema.enum('ANIME') })
-      .select([
-        'id',
-        ...MediaContentFragment(vars),
-      ]),
-  }]))
+  .select(($, vars) => $.select([
+    {
+      Media: $ => $.args({
+        id: vars.id,
+        type: schema.enum('ANIME'),
+      })
+        .select([
+          'id',
+          ...MediaContentFragment(vars),
+        ]),
+    },
+  ]))
 
 const { data, error } = useAsyncData(() => client.request(query, { }))
 </script>

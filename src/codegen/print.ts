@@ -14,7 +14,9 @@ function jsdoc(description: string | undefined, deprecationReason: string | unde
     return [
       `${indent}/**`,
       `${indent} * ${description}`,
-      deprecationReason ? `${indent} * @deprecated ${deprecationReason}` : `${indent} * @deprecated`,
+      deprecationReason
+        ? `${indent} * @deprecated ${deprecationReason}`
+        : `${indent} * @deprecated`,
       `${indent} */`,
     ]
   }
@@ -266,12 +268,18 @@ function _modifierToTypeHelper(modifier: string, nonNull: boolean, nameMap: Map<
   }
   if (modifier.startsWith('[') && modifier.endsWith(']')) {
     const inner = _modifierToTypeHelper(modifier.slice(1, -1), false, nameMap)
-    const elementType = inner.includes(' | ') ? `(${inner})` : inner
-    return nonNull ? `${elementType}[]` : `${elementType}[] | null`
+    const elementType = inner.includes(' | ')
+      ? `(${inner})`
+      : inner
+    return nonNull
+      ? `${elementType}[]`
+      : `${elementType}[] | null`
   }
   // Base type
   const tsName = nameMap.get(modifier) ?? modifier
-  return nonNull ? tsName : `${tsName} | null`
+  return nonNull
+    ? tsName
+    : `${tsName} | null`
 }
 
 if (import.meta.vitest) {

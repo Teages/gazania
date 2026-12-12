@@ -26,9 +26,11 @@ const CASES = [
   {
     name: 'simple flat query',
     gazania: () => gazania.query('GetUsers')
-      .select($ => $.select([{
-        users: $ => $.select(['id', 'name', 'email']),
-      }])),
+      .select($ => $.select([
+        {
+          users: $ => $.select(['id', 'name', 'email']),
+        },
+      ])),
     source: `
       query GetUsers {
         users { id name email }
@@ -38,13 +40,17 @@ const CASES = [
     name: 'query with variables and args',
     gazania: () => gazania.query('GetUser')
       .vars({ id: 'Int!' })
-      .select(($, vars) => $.select([{
-        user: $ => $.args({ id: vars.id }).select([
-          'id',
-          'name',
-          { sayings: $ => $.select(['id', 'content']) },
-        ]),
-      }])),
+      .select(($, vars) => $.select([
+        {
+          user: $ => $.args({ id: vars.id }).select([
+            'id',
+            'name',
+            {
+              sayings: $ => $.select(['id', 'content']),
+            },
+          ]),
+        },
+      ])),
     source: `
       query GetUser($id: Int!) {
         user(id: $id) {
@@ -58,20 +64,24 @@ const CASES = [
     name: 'nested two levels',
     gazania: () => gazania.query('GetUserDeep')
       .vars({ id: 'Int!' })
-      .select(($, vars) => $.select([{
-        user: $ => $.args({ id: vars.id }).select([
-          'id',
-          'name',
-          {
-            sayings: $ => $.select([
-              'id',
-              'content',
-              'category',
-              { owner: $ => $.select(['id', 'name', 'email']) },
-            ]),
-          },
-        ]),
-      }])),
+      .select(($, vars) => $.select([
+        {
+          user: $ => $.args({ id: vars.id }).select([
+            'id',
+            'name',
+            {
+              sayings: $ => $.select([
+                'id',
+                'content',
+                'category',
+                {
+                  owner: $ => $.select(['id', 'name', 'email']),
+                },
+              ]),
+            },
+          ]),
+        },
+      ])),
     source: `
       query GetUserDeep($id: Int!) {
         user(id: $id) {
@@ -89,15 +99,17 @@ const CASES = [
   {
     name: 'union inline fragments',
     gazania: () => gazania.query('GetAll')
-      .select($ => $.select([{
-        all: $ => $.select([
-          '__typename',
-          {
-            '... on Saying': $ => $.select(['id', 'content', 'category']),
-            '... on User': $ => $.select(['id', 'name', 'email']),
-          },
-        ]),
-      }])),
+      .select($ => $.select([
+        {
+          all: $ => $.select([
+            '__typename',
+            {
+              '... on Saying': $ => $.select(['id', 'content', 'category']),
+              '... on User': $ => $.select(['id', 'name', 'email']),
+            },
+          ]),
+        },
+      ])),
     source: `
       query GetAll {
         all {
@@ -111,26 +123,30 @@ const CASES = [
     name: 'complex mixed query',
     gazania: () => gazania.query('Complex')
       .vars({ userId: 'Int!', category: 'CategoryEnum' })
-      .select(($, vars) => $.select([{
-        user: $ => $.args({ id: vars.userId }).select([
-          '__typename',
-          {
-            sayings: $ => $.args({ category: vars.category }).select([
-              'id',
-              'content',
-              { owner: $ => $.select(['id', 'name']) },
-            ]),
-            friends: $ => $.select(['id', 'name']),
-          },
-        ]),
-        all: $ => $.select([
-          '__typename',
-          {
-            '... on Saying': $ => $.select(['id', 'content']),
-            '... on User': $ => $.select(['id', 'name']),
-          },
-        ]),
-      }])),
+      .select(($, vars) => $.select([
+        {
+          user: $ => $.args({ id: vars.userId }).select([
+            '__typename',
+            {
+              sayings: $ => $.args({ category: vars.category }).select([
+                'id',
+                'content',
+                {
+                  owner: $ => $.select(['id', 'name']),
+                },
+              ]),
+              friends: $ => $.select(['id', 'name']),
+            },
+          ]),
+          all: $ => $.select([
+            '__typename',
+            {
+              '... on Saying': $ => $.select(['id', 'content']),
+              '... on User': $ => $.select(['id', 'name']),
+            },
+          ]),
+        },
+      ])),
     source: `
       query Complex($userId: Int!, $category: CategoryEnum) {
         user(id: $userId) {

@@ -156,12 +156,14 @@ describe('types/masking', () => {
     // Build a query that uses the partial
     const _query = g.query('GetUser')
       .vars({ id: 'Int!' })
-      .select(($, vars) => $.select([{
-        user: $ => $.args({ id: vars.id }).select([
-          ...userPartial(vars),
-          '__typename',
-        ]),
-      }]))
+      .select(($, vars) => $.select([
+        {
+          user: $ => $.args({ id: vars.id }).select([
+            ...userPartial(vars),
+            '__typename',
+          ]),
+        },
+      ]))
 
     type QueryResult = ResultOf<typeof _query>
     // user should be masked — contains __typename and fragment ref, not the fragment's fields directly
@@ -188,13 +190,15 @@ describe('types/masking', () => {
 
     const _query = g.query('GetUser')
       .vars({ id: 'Int!' })
-      .select(($, vars) => $.select([{
-        user: $ => $.args({ id: vars.id }).select([
-          ...userBasic(vars),
-          ...userEmail(vars),
-          '__typename',
-        ]),
-      }]))
+      .select(($, vars) => $.select([
+        {
+          user: $ => $.args({ id: vars.id }).select([
+            ...userBasic(vars),
+            ...userEmail(vars),
+            '__typename',
+          ]),
+        },
+      ]))
 
     type QueryResult = ResultOf<typeof _query>
     type UserField = QueryResult['user']
@@ -284,11 +288,13 @@ describe('types/masking', () => {
       .select($ => $.select(['id', 'name', 'email']))
 
     const _query = g.query('GetUsers')
-      .select($ => $.select([{
-        users: $ => $.select([
-          ...userSection({}),
-        ]),
-      }]))
+      .select($ => $.select([
+        {
+          users: $ => $.select([
+            ...userSection({}),
+          ]),
+        },
+      ]))
 
     type QueryResult = ResultOf<typeof _query>
     type UserItem = QueryResult['users'][number]
@@ -314,13 +320,15 @@ describe('types/masking', () => {
       .select($ => $.select(['email']))
 
     const _query = g.query('GetUsers')
-      .select($ => $.select([{
-        users: $ => $.select([
-          ...userSection({}),
-          ...userPartial({}),
-          '__typename',
-        ]),
-      }]))
+      .select($ => $.select([
+        {
+          users: $ => $.select([
+            ...userSection({}),
+            ...userPartial({}),
+            '__typename',
+          ]),
+        },
+      ]))
 
     type QueryResult = ResultOf<typeof _query>
     type UserItem = QueryResult['users'][number]
@@ -351,12 +359,14 @@ describe('types/masking', () => {
       .select($ => $.select(['email']))
 
     const _query = g.query('GetUsers')
-      .select($ => $.select([{
-        users: $ => $.select([
-          ...nameSection({}),
-          ...emailSection({}),
-        ]),
-      }]))
+      .select($ => $.select([
+        {
+          users: $ => $.select([
+            ...nameSection({}),
+            ...emailSection({}),
+          ]),
+        },
+      ]))
 
     type QueryResult = ResultOf<typeof _query>
     type UserItem = QueryResult['users'][number]
@@ -385,11 +395,13 @@ describe('types/masking', () => {
 
     const _query = g.query('GetUsers')
       .vars({ category: 'CategoryEnum' })
-      .select(($, vars) => $.select([{
-        users: $ => $.select([
-          ...userSection(vars),
-        ]),
-      }]))
+      .select(($, vars) => $.select([
+        {
+          users: $ => $.select([
+            ...userSection(vars),
+          ]),
+        },
+      ]))
 
     type QueryResult = ResultOf<typeof _query>
     type UserItem = QueryResult['users'][number]

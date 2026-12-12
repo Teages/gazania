@@ -110,7 +110,12 @@ describe('astro content mapper (@astrojs/ts-content-mapper)', { timeout: 120_000
   it('resolves partials defined in .astro frontmatter', async () => {
     await expectCrossFileExtraction({
       label: 'astro',
-      mappers: [{ package: '@astrojs/ts-content-mapper', extensions: ['.astro'] }],
+      mappers: [
+        {
+          package: '@astrojs/ts-content-mapper',
+          extensions: ['.astro'],
+        },
+      ],
       partialFile: 'partial.astro',
       partialCode: `---
 import { gazania } from 'gazania'
@@ -128,7 +133,12 @@ describe('mdx content mapper (mdx-content-mapper)', { timeout: 120_000 }, () => 
   it('resolves partials exported from .mdx documents', async () => {
     await expectCrossFileExtraction({
       label: 'mdx',
-      mappers: [{ package: 'mdx-content-mapper', extensions: ['.mdx'] }],
+      mappers: [
+        {
+          package: 'mdx-content-mapper',
+          extensions: ['.mdx'],
+        },
+      ],
       partialFile: 'partial.mdx',
       partialCode: `import { gazania } from 'gazania'
 
@@ -149,9 +159,18 @@ describe('multiple content mappers in one project', { timeout: 180_000 }, () => 
     const dir = makeFixtureDir('multi')
     try {
       writeTsconfig(dir, [
-        { package: 'vize', extensions: ['.vue'] },
-        { package: '@astrojs/ts-content-mapper', extensions: ['.astro'] },
-        { package: 'mdx-content-mapper', extensions: ['.mdx'] },
+        {
+          package: 'vize',
+          extensions: ['.vue'],
+        },
+        {
+          package: '@astrojs/ts-content-mapper',
+          extensions: ['.astro'],
+        },
+        {
+          package: 'mdx-content-mapper',
+          extensions: ['.mdx'],
+        },
       ])
       writeFileSync(join(dir, 'src', 'from.vue'), `<script lang="ts">
 import { gazania } from 'gazania'

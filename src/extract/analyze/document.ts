@@ -80,7 +80,10 @@ function wrapFieldCallback(
           result._selection = partialEntries
         }
         else {
-          result._selection = [...result._selection, ...partialEntries]
+          result._selection = [
+            ...result._selection,
+            ...partialEntries,
+          ]
         }
       }
     }
@@ -170,7 +173,10 @@ export function buildFragmentDef(
   // Merge home-file scope so the partial's callback can resolve its own deps
   // (e.g. transitive cross-file partials that the consumer file doesn't directly import)
   const effectiveDefs: Map<string, StaticPartialDef> = partialDef.scopedDeps
-    ? new Map([...partialDef.scopedDeps, ...partialDefs])
+    ? new Map([
+        ...partialDef.scopedDeps,
+        ...partialDefs,
+      ])
     : partialDefs
 
   const partialResult = interpretSelectCallback(

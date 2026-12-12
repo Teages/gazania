@@ -14,7 +14,12 @@ const fixtureTsconfig = join(fixtureDir, 'tsconfig.json')
 async function getManifest() {
   // The fixture tsconfig registers the `vize` content mapper for `.vue`;
   // passing the path lets the native driver discover those extensions.
-  const { manifest } = await extract({ dir: join(fixtureDir, 'src'), tsconfig: fixtureTsconfig, hash: sha256, fs: nodeFileSystem })
+  const { manifest } = await extract({
+    dir: join(fixtureDir, 'src'),
+    tsconfig: fixtureTsconfig,
+    hash: sha256,
+    fs: nodeFileSystem,
+  })
   return manifest
 }
 
@@ -121,13 +126,20 @@ describe('cli: extract operations', () => {
 
 describe('feature: skipped call diagnostics', () => {
   it('produces no skipped entries when tsconfig is provided and all partials resolve', async () => {
-    const { skipped } = await extract({ dir: join(fixtureDir, 'src'), tsconfig: fixtureTsconfig, hash: sha256, fs: nodeFileSystem })
+    const { skipped } = await extract({
+      dir: join(fixtureDir, 'src'),
+      tsconfig: fixtureTsconfig,
+      hash: sha256,
+      fs: nodeFileSystem,
+    })
     expect(skipped).toHaveLength(0)
   }, 30_000)
 
   it('throws when tsconfig is not provided', async () => {
     // @ts-expect-error tsconfig is not provided to test error handling
-    await expect(extract({ dir: join(fixtureDir, 'src') }))
+    await expect(extract({
+      dir: join(fixtureDir, 'src'),
+    }))
       .rejects
       .toThrow('tsconfig is required')
   })

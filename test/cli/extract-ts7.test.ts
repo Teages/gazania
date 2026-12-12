@@ -55,7 +55,11 @@ describe('runExtract under TypeScript 7 (native compiler)', { timeout: 120_000 }
         moduleResolution: 'bundler',
         strict: true,
         // TS 7: no baseUrl — paths targets resolve against the tsconfig dir
-        paths: { gazania: [join(repoRoot, 'src', 'index.ts')] },
+        paths: {
+          gazania: [
+            join(repoRoot, 'src', 'index.ts'),
+          ],
+        },
       },
       include: ['src'],
     }))
@@ -90,7 +94,9 @@ describe('runExtract under TypeScript 7 (native compiler)', { timeout: 120_000 }
     cpSync(join(repoRoot, 'dist'), join(gazaniaPkgDir, 'dist'), { recursive: true })
     copyFileSync(join(repoRoot, 'package.json'), join(gazaniaPkgDir, 'package.json'))
 
-    const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+    const linkType = process.platform === 'win32'
+      ? 'junction'
+      : 'dir'
     // `typescript` points ONLY to 7.1 native (no TS 6, no `@typescript/native`).
     symlinkSync(realpathSync(join(repoRoot, 'node_modules', '@typescript', 'native')), join(nodeModules, 'typescript'), linkType)
     symlinkSync(realpathSync(join(repoRoot, 'node_modules', 'graphql')), join(nodeModules, 'graphql'), linkType)
@@ -108,8 +114,14 @@ describe('runExtract under TypeScript 7 (native compiler)', { timeout: 120_000 }
       },
       include: ['src'],
       contentMappers: [
-        { package: 'gazania', extensions: ['.graphqls'] },
-        { package: 'vize', extensions: ['.vue'] },
+        {
+          package: 'gazania',
+          extensions: ['.graphqls'],
+        },
+        {
+          package: 'vize',
+          extensions: ['.vue'],
+        },
       ],
     }))
     const sdl = `

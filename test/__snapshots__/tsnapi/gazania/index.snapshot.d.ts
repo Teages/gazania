@@ -23,7 +23,7 @@ export interface Field<T, Args extends Record<string, Input<any>> = Record<strin
   __define__?: (_: Args) => T;
 }
 export interface FragmentRef<Name extends string, _TypeName extends string> {
-  readonly ' $fragmentRefs'?: { [K in Name]: true };
+  readonly ' $fragmentRefs'?: { [K in Name]: true; };
 }
 export interface Gazania {
   readonly '~isGazania': true;
@@ -69,6 +69,7 @@ export interface TypedGazania<Schema extends DefineSchema<any, any>> {
 export interface UnionType<Name extends string, Implements extends Record<string, BaseObject<any, any, any>>> extends BaseObject<Name, Record<string, never>, Implements> {
   __type__?: () => 'Union';
 }
+/** @deprecated */
 export interface UnknownSchema extends Gazania {}
 // #endregion
 
@@ -82,10 +83,62 @@ export type VariablesOf<T> = T extends TypedDocumentNode<any, infer Variables> ?
 // #endregion
 
 // #region Functions
+export declare function createGazania(): UnknownSchema;
+export declare function createGazania<T extends DefineSchema<any, any>>(_: T): TypedGazania<T>;
+export declare function createGazania<T extends keyof Schemas>(_: T): TypedGazania<Schemas[T]>;
 export declare function createGazania<T extends string>(_: T): UnknownSchema;
 // #endregion
 
 // #region Variables
 export declare const gazania: Gazania;
 export declare const readFragment: ReadFragmentFn;
+// #endregion
+
+// #region Referenced (internal)
+interface EnumFunction {
+  <T extends string>(_: T): EnumPackage<T>;
+}
+interface EnumFunction$1 {
+  <T extends string>(_: T): EnumPackage$1<T>;
+}
+type Expand<T> = T extends ((...args: infer A) => infer R) ? (...args: Expand<A>) => Expand<R> : T extends object ? T extends (infer O) ? { [K in keyof O]: Expand<O[K]>; } : never : T;
+interface FragmentBuilder {
+  on: (_: string) => FragmentBuilderOnType;
+}
+interface OperationBuilderWithoutVars {
+  vars: (_: VariableDefinitions) => OperationBuilderWithVars;
+  directives: (_: () => DirectiveInput$1[]) => OperationBuilderWithoutVars;
+  select: (_: SelectCallback) => DocumentNode;
+}
+type OperationTypeObject<Schema extends DefineSchema<any, any>, Type extends string> = Schema extends DefineSchema<infer Namespace> ? Type extends keyof Namespace ? Namespace[Type] : never : never;
+type PackedEnum<T extends string> = T extends any ? EnumPackage<T> : never;
+interface PartialBuilder<Name extends string = string> {
+  on: (_: string) => PartialBuilderOnType<Name>;
+}
+interface ReadFragmentFn {
+  <T extends TypedPartialPackage<any, any, any, any>>(_: T, _: FragmentOf<T>): RequireOperationPartialData<T>;
+  <T extends TypedPartialPackage<any, any, any, any>>(_: T, _: FragmentOf<T> | null | undefined): RequireOperationPartialData<T> | null | undefined;
+  <T extends TypedPartialPackage<any, any, any, any>>(_: T, _: ReadonlyArray<FragmentOf<T>>): ReadonlyArray<RequireOperationPartialData<T>>;
+  <T extends TypedPartialPackage<any, any, any, any>>(_: T, _: ReadonlyArray<FragmentOf<T> | null | undefined>): ReadonlyArray<RequireOperationPartialData<T> | null | undefined>;
+}
+interface SectionBuilder<Name extends string = string> extends PartialBuilder<Name> {}
+interface TypedFragmentBuilder<Schema extends DefineSchema<any, any>> {
+  on: <Type extends string & keyof FragmentBase<Schema>>(_: Type) => TypedFragmentBuilderOnType<Schema, FragmentBase<Schema>[Type]>;
+}
+interface TypedOperationBuilderWithoutVars<Schema extends DefineSchema<any, any>, OpType extends BaseObject<any, any, any>> {
+  vars: <const V extends VariablesDefinition<string>>(_: V) => TypedOperationBuilderWithVars<Schema, OpType, V>;
+  directives: (_: () => DirectiveInput[]) => TypedOperationBuilderWithoutVars<Schema, OpType>;
+  select: <Result>(_: (_: RootDollar<OpType>) => TypedSelectionSet<Result>) => TypedDocumentNode<Expand<Result>, Record<string, never>>;
+}
+interface TypedPartialBuilder<Schema extends DefineSchema<any, any>, Name extends string = string> {
+  on: <Type extends string & keyof FragmentBase<Schema>>(_: Type) => TypedPartialBuilderOnType<Schema, FragmentBase<Schema>[Type], Name>;
+}
+interface TypedSectionBuilder<Schema extends DefineSchema<any, any>, Name extends string = string> {
+  on: <Type extends string & keyof FragmentBase<Schema>>(_: Type) => TypedSectionBuilderOnType<Schema, FragmentBase<Schema>[Type], Name>;
+}
+interface TypedSectionPackage<_T extends BaseObject<string, any, any>, _P, _Variables extends AnyVariables, _Name extends string = string> {
+  (_: _Variables, _?: DirectiveInput[]): TypedSectionSpreadReturn<Expand<_P>, _Name>;
+  readonly ' $fragmentName'?: _Name;
+  readonly ' $fragmentOf'?: _T extends BaseObject<infer TypeName, any, any> ? FragmentRef<_Name, TypeName> : never;
+}
 // #endregion

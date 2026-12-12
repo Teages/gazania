@@ -144,3 +144,17 @@ export declare const spanMapKind: {
   readonly Alias: 2;
 };
 // #endregion
+
+// #region Referenced (internal)
+interface GenerateConfig {
+  source: string | GraphQLSchema;
+  scalars?: Record<string, string | {
+    input: string;
+    output: string;
+  }>;
+  url?: string;
+  sourceHash?: string;
+}
+type SpanMapFeature = number;
+type SpanMapKind = 0 | 1 | 2;
+// #endregion

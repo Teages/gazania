@@ -20,7 +20,9 @@ function relativePath(basePath: string | undefined, file: string): string {
     return file
   }
   const rel = file.slice(basePath.length)
-  return rel.startsWith('/') || rel.startsWith('\\') ? rel.slice(1) : rel
+  return rel.startsWith('/') || rel.startsWith('\\')
+    ? rel.slice(1)
+    : rel
 }
 
 /**
@@ -93,7 +95,12 @@ export function processFileStatic(
     blockBuilderNames.push(...accumulatedBuilderNames)
 
     const typeCtx: TypeContext | undefined = checker
-      ? { checker, nodeMap: block.nodeMap, builderNames: blockBuilderNames, namespace }
+      ? {
+          checker,
+          nodeMap: block.nodeMap,
+          builderNames: blockBuilderNames,
+          namespace,
+        }
       : undefined
 
     walkAST(block.ast, (node: any) => {
@@ -191,14 +198,21 @@ export function processFileStatic(
           start: range.start,
           end: range.end,
         }
-        documents.push({ doc, loc, mode, schemaHash: chain.schemaHash })
+        documents.push({
+          doc,
+          loc,
+          mode,
+          schemaHash: chain.schemaHash,
+        })
       }
       catch (err) {
         if (err instanceof CircularPartialError) {
           continue
         }
         const line = blockLine(block, chain.loc.start)
-        const errMsg = err instanceof Error ? err.message : String(err)
+        const errMsg = err instanceof Error
+          ? err.message
+          : String(err)
         skipped.push({
           file: relativePath(basePath, file),
           line,
@@ -286,7 +300,9 @@ export function staticExtractCrossFile(
     }
 
     // Step 3: Topological sort (dependencies first)
-    const order = topologicalSort(deps, [...parsedFiles.keys()])
+    const order = topologicalSort(deps, [
+      ...parsedFiles.keys(),
+    ])
 
     // Step 4: First pass — process files in dependency order
     const manifest: ExtractManifest = { operations: {}, fragments: {} }
@@ -339,7 +355,10 @@ export function staticExtractCrossFile(
       }
 
       const { builderNames, namespace } = getBuilderInfoForFile(file, blocks)
-      const mergedBuilderNames = [...builderNames, ...crossFileBuilderNames]
+      const mergedBuilderNames = [
+        ...builderNames,
+        ...crossFileBuilderNames,
+      ]
       const result = processFileStatic(blocks, file, crossFilePartials, mergedBuilderNames, namespace, checker, basePath)
 
       for (const { doc, loc, mode, schemaHash } of result.documents) {
@@ -405,7 +424,9 @@ export function staticExtractCrossFile(
 
     const cycles = detectCircularPartialRefs(allPartialDefs, checker)
     if (cycles.size > 0) {
-      const allSkipped = [...fileSkipped.values()].flat()
+      const allSkipped = [
+        ...fileSkipped.values(),
+      ].flat()
       for (const [cyclePath] of cycles) {
         allSkipped.push({
           file: '',
@@ -417,7 +438,9 @@ export function staticExtractCrossFile(
       return { manifest, skipped: allSkipped }
     }
 
-    const allSkipped = [...fileSkipped.values()].flat()
+    const allSkipped = [
+      ...fileSkipped.values(),
+    ].flat()
     return { manifest, skipped: allSkipped }
   }
   finally {
@@ -436,7 +459,9 @@ if (import.meta.vitest) {
       const ast = parseSource(code) as any
       const { builderNames, namespace } = collectImports(ast, {})
       const { checker, nodeMap } = makeMockPipelineCtx(ast)
-      const blocks: StaticParsedBlock[] = [{ code, ast, nodeMap }]
+      const blocks: StaticParsedBlock[] = [
+        { code, ast, nodeMap },
+      ]
       const result = processFileStatic(blocks, 'test.js', new Map(), builderNames, namespace, checker)
       return result.documents.map(d => d.doc)
     }
@@ -504,7 +529,9 @@ if (import.meta.vitest) {
 
       let currentFragmentName: string | null = null
       const mockSymbol = {}
-      const mockType = { isUnion: () => false }
+      const mockType = {
+        isUnion: () => false,
+      }
 
       const checker = {
         getTypeAtLocation: (tsNode: any) => {
@@ -512,7 +539,9 @@ if (import.meta.vitest) {
           return mockType
         },
         getPropertyOfType: (_t: any, name: string) =>
-          name === ' $fragmentName' ? mockSymbol : undefined,
+          name === ' $fragmentName'
+            ? mockSymbol
+            : undefined,
         getTypeOfSymbol: () => ({
           isUnion: () => false,
           isStringLiteral: () => currentFragmentName !== null,
@@ -520,7 +549,9 @@ if (import.meta.vitest) {
         }),
         getSymbolAtLocation: () => undefined,
         getExportsOfModule: () => [],
-        stringPropertyOf: (_t: any, name: string) => (name === ' $fragmentName' ? currentFragmentName : null),
+        stringPropertyOf: (_t: any, name: string) => (name === ' $fragmentName'
+          ? currentFragmentName
+          : null),
       }
 
       return { checker, nodeMap }

@@ -45,7 +45,9 @@ function gazaniaBuilder(name) {
 
 function createOperations(source, count) {
   return Array.from({ length: count }, (_, index) => {
-    const name = index === 0 ? BASE_QUERY_NAME : `${BASE_QUERY_NAME}${index + 1}`
+    const name = index === 0
+      ? BASE_QUERY_NAME
+      : `${BASE_QUERY_NAME}${index + 1}`
     return {
       name,
       exportName: `${name}Document`,
@@ -65,7 +67,9 @@ async function generateDocuments(operations) {
   const output = await executeCodegen({
     schema: resolve(__dirname, 'schema.graphql'),
     documents: resolve(TEMP_OPERATIONS_DIR, '*.graphql'),
-    generates: { [`${GENERATED_DIR}/`]: { preset: 'client', plugins: [] } },
+    generates: {
+      [`${GENERATED_DIR}/`]: { preset: 'client', plugins: [] },
+    },
   })
   for (const file of output.result) {
     await mkdir(dirname(file.filename), { recursive: true })
@@ -143,7 +147,9 @@ async function main() {
   }
 
   console.log('Total browser bundle size (esbuild ESM minified, min / gzip)\n')
-  console.log(`  ${'strategy'.padEnd(38)}${counts.map(count => `${count} operation${count === 1 ? '' : 's'}`.padStart(22)).join('')}`)
+  console.log(`  ${'strategy'.padEnd(38)}${counts.map(count => `${count} operation${count === 1
+    ? ''
+    : 's'}`.padStart(22)).join('')}`)
 
   for (const strategy of strategies) {
     console.log(

@@ -46,7 +46,9 @@ export function createFragmentBuilder(name: string): FragmentBuilder {
             name: { kind: Kind.NAME, value: typeName },
           },
           directives: directivesFn
-            ? parseDirectives(directivesFn(varDefs ? createVariableProxy() : undefined))
+            ? parseDirectives(directivesFn(varDefs
+                ? createVariableProxy()
+                : undefined))
             : [],
           selectionSet: parseSelectionSet(selection, ctx, enumFn),
         } as any)
@@ -117,7 +119,10 @@ if (import.meta.vitest) {
           'id',
           'name',
           {
-            email: $ => $.directives(['@include', { if: vars.includeEmail }]),
+            email: $ => $.directives([
+              '@include',
+              { if: vars.includeEmail },
+            ]),
           },
         ]))
       expect(print(doc)).toContain('fragment UserFields on User')
@@ -127,7 +132,12 @@ if (import.meta.vitest) {
     it('creates fragment with directives', () => {
       const doc = createFragmentBuilder('UserFields')
         .on('User')
-        .directives(() => [['@deprecated', { reason: 'use NewFields' }]])
+        .directives(() => [
+          [
+            '@deprecated',
+            { reason: 'use NewFields' },
+          ],
+        ])
         .select($ => $.select(['id']))
       expect(print(doc)).toContain('fragment UserFields on User @deprecated(reason: "use NewFields")')
     })
@@ -136,10 +146,20 @@ if (import.meta.vitest) {
       const doc = createFragmentBuilder('UserFields')
         .on('User')
         .vars({ skip: 'Boolean!' })
-        .directives(vars => [['@skip', { if: vars.skip }]])
-        .select(($, vars) => $.select([{
-          id: $ => $.directives(['@include', { if: vars.skip }]),
-        }]))
+        .directives(vars => [
+          [
+            '@skip',
+            { if: vars.skip },
+          ],
+        ])
+        .select(($, vars) => $.select([
+          {
+            id: $ => $.directives([
+              '@include',
+              { if: vars.skip },
+            ]),
+          },
+        ]))
       expect(print(doc)).toContain('fragment UserFields on User @skip(if: $skip)')
     })
 

@@ -36,7 +36,10 @@ if (import.meta.vitest) {
     })
 
     it('handles array data', () => {
-      const arr = [{ id: 1 }, { id: 2 }]
+      const arr = [
+        { id: 1 },
+        { id: 2 },
+      ]
       expect(readFragment(null, arr)).toBe(arr)
     })
   })

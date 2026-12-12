@@ -48,7 +48,9 @@ function createFixture(files: Record<string, string>, mapperEntry: Record<string
   mkdirSync(join(dir, 'src'), { recursive: true })
   mkdirSync(join(dir, 'node_modules'), { recursive: true })
   // Resolve `gazania` (and with it the mapper executable) from the repo itself.
-  symlinkSync(repoRoot, join(dir, 'node_modules', 'gazania'), process.platform === 'win32' ? 'junction' : 'dir')
+  symlinkSync(repoRoot, join(dir, 'node_modules', 'gazania'), process.platform === 'win32'
+    ? 'junction'
+    : 'dir')
   writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify({
     compilerOptions: {
       target: 'esnext',
@@ -58,12 +60,20 @@ function createFixture(files: Record<string, string>, mapperEntry: Record<string
       noEmit: true,
     },
     include: ['src'],
-    contentMappers: [{ package: 'gazania', extensions: ['.graphqls'], ...mapperEntry }],
+    contentMappers: [
+      {
+        package: 'gazania',
+        extensions: ['.graphqls'],
+        ...mapperEntry,
+      },
+    ],
   }, null, 2))
   for (const [name, content] of Object.entries(files)) {
     writeFileSync(join(dir, 'src', name), content)
   }
-  return { tsconfig: join(dir, 'tsconfig.json') }
+  return {
+    tsconfig: join(dir, 'tsconfig.json'),
+  }
 }
 
 interface ReportedDiagnostic {
@@ -74,13 +84,18 @@ interface ReportedDiagnostic {
 }
 
 function diagnosticsOf(fixture: Fixture): ReportedDiagnostic[] {
-  const snapshot = getAPI().createSnapshot({ openProjects: [fixture.tsconfig] })
+  const snapshot = getAPI().createSnapshot({
+    openProjects: [fixture.tsconfig],
+  })
   try {
     const project = snapshot.getProjects()[0]
     expect(project).toBeDefined()
     const program = snapshot.getProgram(project!.id)
     expect(program).toBeDefined()
-    return [...program!.getSyntacticDiagnostics(), ...program!.getSemanticDiagnostics()]
+    return [
+      ...program!.getSyntacticDiagnostics(),
+      ...program!.getSemanticDiagnostics(),
+    ]
       .map((diagnostic: Diagnostic) => ({
         text: diagnostic.text,
         code: diagnostic.code,
@@ -201,7 +216,11 @@ const gazania = createGazania({} as Schema)
 const Now = gazania.query('Now').select($ => $.select(['now']))
 export const check: string | null | undefined = null as unknown as ResultOf<typeof Now>['now']
 `,
-    }, { options: { scalars: { Date: 'string' } } })
+    }, {
+      options: {
+        scalars: { Date: 'string' },
+      },
+    })
 
     expect(diagnosticsOf(fixture)).toEqual([])
   })

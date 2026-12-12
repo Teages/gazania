@@ -59,7 +59,9 @@ describe('nodeFileSystem.readDirectory (ts.sys semantics)', () => {
   function expectSameAsTsSys(extensions: readonly string[] | undefined, excludes?: readonly string[], includes?: readonly string[], depth?: number): void {
     const node = nodeFileSystem.readDirectory(root, extensions, excludes, includes, depth)
     const reference = ts.sys.readDirectory(root, extensions?.slice(), excludes?.slice(), includes?.slice(), depth)
-    expect([...node].sort()).toEqual([...(reference ?? [])].sort())
+    expect([...node].sort()).toEqual([
+      ...(reference ?? []),
+    ].sort())
   }
 
   it('matches ts.sys without includes (recursive extension scan)', () => {
@@ -144,7 +146,12 @@ describe('nodeFileSystem.readDirectory (ts.sys semantics)', () => {
       currentDirectory: 'C:\\repo',
       extensions: ['.ts'],
       caseSensitive: false,
-      getEntries: dir => (dir === 'C:/repo/src' ? { files: ['query.ts'], directories: [] } : { files: [], directories: [] }),
+      getEntries: dir => (dir === 'C:/repo/src'
+        ? {
+            files: ['query.ts'],
+            directories: [],
+          }
+        : { files: [], directories: [] }),
       realpath: p => p,
     })
     expect(winMatches).toEqual(['C:/repo/src/query.ts'])
@@ -155,20 +162,34 @@ describe('nodeFileSystem.readDirectory (ts.sys semantics)', () => {
       extensions: ['.ts'],
       includes: ['*.ts'],
       caseSensitive: false,
-      getEntries: dir => (dir === '//server/share/src' ? { files: ['query.ts'], directories: [] } : { files: [], directories: [] }),
+      getEntries: dir => (dir === '//server/share/src'
+        ? {
+            files: ['query.ts'],
+            directories: [],
+          }
+        : { files: [], directories: [] }),
       realpath: p => p,
     })
     expect(uncMatches).toEqual(['//server/share/src/query.ts'])
 
     const rootEntries = (dir: string) => {
       if (dir === '/') {
-        return { files: ['query.ts'], directories: ['src', 'node_modules'] }
+        return {
+          files: ['query.ts'],
+          directories: ['src', 'node_modules'],
+        }
       }
       if (dir === '/src') {
-        return { files: ['nested.ts'], directories: [] }
+        return {
+          files: ['nested.ts'],
+          directories: [],
+        }
       }
       if (dir === '/node_modules') {
-        return { files: ['ignored.ts'], directories: [] }
+        return {
+          files: ['ignored.ts'],
+          directories: [],
+        }
       }
       return { files: [], directories: [] }
     }

@@ -26,9 +26,11 @@ import { createGazania } from 'gazania'
 const gazania = createGazania('https://graphql-test.teages.xyz/graphql-user-apq')
 
 export const GetUsers = gazania.query('GetUsers')
-  .select($ => $.select([{
-    users: $ => $.select(['id', 'name']),
-  }]))
+  .select($ => $.select([
+    {
+      users: $ => $.select(['id', 'name']),
+    }
+  ]))
 ```
 
 ### 3. Extract the manifest
