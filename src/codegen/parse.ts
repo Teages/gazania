@@ -66,7 +66,7 @@ interface EnumTypeData {
 interface FieldData {
   name: string
   res: string
-  args: Record<string, string>
+  args: InputFieldData[]
   description?: string
   deprecationReason?: string
 }
@@ -74,6 +74,7 @@ interface FieldData {
 interface InputFieldData {
   name: string
   type: string
+  defaultValue?: string
   description?: string
   deprecationReason?: string
 }
@@ -435,6 +436,9 @@ function parseInputFields(fields: readonly InputValueDefinitionNode[] | undefine
     args.push({
       name: parseName(field.name),
       type: print(field.type),
+      defaultValue: field.defaultValue
+        ? print(field.defaultValue)
+        : undefined,
       description: getDescription(field.description),
       deprecationReason: getDeprecationReason(field.directives),
     })
@@ -477,14 +481,10 @@ function parseUnionNode(def: UnionTypeDefinitionNode): UnionData {
 }
 
 function parseFieldNode(def: FieldDefinitionNode): FieldData {
-  const args: Record<string, string> = {}
-  for (const arg of def.arguments ?? []) {
-    args[parseName(arg.name)] = print(arg.type)
-  }
   return {
     name: parseName(def.name),
     res: print(def.type),
-    args,
+    args: parseInputFields(def.arguments),
     description: getDescription(def.description),
     deprecationReason: getDeprecationReason(def.directives),
   }
@@ -827,6 +827,43 @@ if (import.meta.vitest) {
         extend schema { query: Root }
       `
       expect(() => parseSchema(sdl)).toThrow('Duplicate operation type "query" in schema extension')
+    })
+
+    it('captures default values on field arguments and input object fields', () => {
+      const sdl = `
+        input FindInput {
+          id: ID! = "default-id"
+          limit: Int = 10
+          required: String!
+        }
+
+        type Query {
+          find(input: FindInput! = { id: "x", required: "y" }, flag: Boolean! = true): String
+        }
+      `
+      const data = parseSchema(sdl)
+      const findArgs = data.typeObjects.Query!.fields[0]!.args
+      expect(findArgs).toEqual([
+        {
+          name: 'input',
+          type: 'FindInput!',
+          defaultValue: '{id: "x", required: "y"}',
+          description: undefined,
+          deprecationReason: undefined,
+        },
+        {
+          name: 'flag',
+          type: 'Boolean!',
+          defaultValue: 'true',
+          description: undefined,
+          deprecationReason: undefined,
+        },
+      ])
+
+      const inputFields = data.inputObjects.FindInput!.args
+      expect(inputFields[0]!.defaultValue).toBe('"default-id"')
+      expect(inputFields[1]!.defaultValue).toBe('10')
+      expect(inputFields[2]!.defaultValue).toBeUndefined()
     })
   })
 }

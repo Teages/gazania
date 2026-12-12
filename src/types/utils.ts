@@ -221,13 +221,15 @@ type _BaseModifierToType<Schema, Name extends string, NonNull extends boolean>
 type UnpackEnumInput<T> = T extends (() => infer U extends string) ? U : T
 
 /**
- * Compute the required TypeScript type for a field Input<T>.
- * Handles null propagation, array coercion (single item accepted for lists),
- * and enum unpacking.
+ * Compute the required TypeScript type for a field Input<T, HasDefault>.
+ * Handles null propagation, default-value optionality, array coercion
+ * (single item accepted for lists), and enum unpacking.
  */
-export type RequireInput<T extends Input<any>>
-  = T extends Input<infer FieldType>
-    ? _RequireInputFromType<FieldType>
+export type RequireInput<T extends Input<any, any>>
+  = T extends Input<infer FieldType, infer HasDefault>
+    ? HasDefault extends true
+      ? _RequireInputFromType<FieldType> | undefined
+      : _RequireInputFromType<FieldType>
     : never
 
 type _RequireInputFromType<T>
@@ -247,9 +249,11 @@ type _RequireInputBaseValue<T>
       ? RelaxedOptional<{ [K in keyof Fields]: RequireInput<Fields[K]> }>
       : never
 
-export type RequireInputOrVariable<T extends Input<any>>
-  = T extends Input<infer FieldType>
-    ? _RequireInputOrVariableFromType<FieldType> | AcceptVariable<TypeToModifier<FieldType>>
+export type RequireInputOrVariable<T extends Input<any, any>>
+  = T extends Input<infer FieldType, infer HasDefault>
+    ? HasDefault extends true
+      ? _RequireInputOrVariableFromType<FieldType> | AcceptVariable<TypeToModifier<FieldType | null>> | undefined
+      : _RequireInputOrVariableFromType<FieldType> | AcceptVariable<TypeToModifier<FieldType>>
     : never
 
 // Separate recursion path for RequireInputOrVariable:

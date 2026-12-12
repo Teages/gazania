@@ -45,13 +45,15 @@ export interface DefineSchema<
 
 export interface Input<
   T,
+  HasDefault extends boolean = false,
 > {
   __define__?: () => T
+  __hasDefault__?: () => HasDefault
 }
 
 export interface Field<
   T,
-  Args extends Record<string, Input<any>> = Record<string, never>,
+  Args extends Record<string, Input<any, any>> = Record<string, never>,
 > {
   __define__?: (args: Args) => T
 }
@@ -95,7 +97,7 @@ export interface InterfaceType<
 
 export interface InputObjectType<
   Name extends string,
-  Fields extends Record<string, Input<any>>,
+  Fields extends Record<string, Input<any, any>>,
 > extends BaseType<'InputObject', Name> {
   __define__?: (fields: Fields) => void
 }

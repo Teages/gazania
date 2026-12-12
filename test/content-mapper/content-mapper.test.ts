@@ -279,4 +279,51 @@ export const pingCheck: boolean = null as unknown as ResultOf<typeof Ping>['ping
 
     expect(diagnosticsOf(fixture)).toEqual([])
   })
+
+  it('treats non-null arguments and input fields with default values as optional while rejecting null', () => {
+    const validFixture = createFixture({
+      'schema.graphqls': `input FindInput {
+  id: ID! = "default-id"
+}
+
+type Query {
+  find(input: FindInput! = { id: "x" }, limit: Int! = 10, glob: String! = "src/**/*.ts"): String!
+}
+`,
+      'query.ts': `import type { Schema } from './schema.graphqls'
+import { createGazania } from 'gazania'
+
+const gazania = createGazania({} as Schema)
+// Scalar field whose arguments all have defaults can be selected via shorthand
+export const shorthand = gazania.query('Shorthand').select($ => $.select(['find']))
+// Explicit call omitting defaulted arguments or defaulted input fields
+export const omitted = gazania.query('Omitted').select($ => $.select([{
+  find: $ => $.args({ input: {} }),
+}]))
+// Passing a nullable variable to a non-null argument with default value (GraphQL §5.8.5)
+export const nullableVar = gazania.query('NullableVar').vars({ n: 'Int' }).select(($, v) => $.select([{
+  find: $ => $.args({ limit: v.n }),
+}]))
+`,
+    })
+    expect(diagnosticsOf(validFixture)).toEqual([])
+
+    const invalidNullFixture = createFixture({
+      'schema.graphqls': `type Query {
+  find(limit: Int! = 10): String!
+}
+`,
+      'query.ts': `import type { Schema } from './schema.graphqls'
+import { createGazania } from 'gazania'
+
+const gazania = createGazania({} as Schema)
+export const badNull = gazania.query('BadNull').select($ => $.select([{
+  find: $ => $.args({ limit: null }),
+}]))
+`,
+    })
+    const diagnostics = diagnosticsOf(invalidNullFixture)
+    expect(diagnostics.length).toBeGreaterThan(0)
+    expect(diagnostics.some(d => d.file?.endsWith('query.ts'))).toBe(true)
+  })
 })
