@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer'
-import { PassThrough } from 'node:stream'
+import { PassThrough, Writable } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   CONTENT_MAPPER_DIAGNOSTIC_SOURCE,
@@ -339,6 +339,108 @@ describe('content mapper server', () => {
     // Subsequent dispose() stays idempotent.
     server2.dispose()
     expect(output.listenerCount('error')).toBe(0)
+  })
+
+  it('keeps output error listener active until pending writes settle on input end or dispose', async () => {
+    // 1. Failing async write after input.end(): error reaches onError once,
+    //    process does not see an unhandled 'error' event, then listener detaches and onClose fires.
+    let finishWrite!: (err?: Error | null) => void
+    const failingOutput = new Writable({
+      write(_chunk, _encoding, callback) {
+        finishWrite = callback
+      },
+    })
+    const input = new PassThrough()
+    const onError = vi.fn()
+    let resolveClosed!: () => void
+    const closed = new Promise<void>((resolve) => {
+      resolveClosed = resolve
+    })
+    const onClose = vi.fn(() => resolveClosed())
+
+    createContentMapperServer({ input, output: failingOutput, onError, onClose })
+    input.write(frame({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }))
+    input.end()
+    await new Promise(resolve => setImmediate(resolve))
+
+    // Write is still pending: listener stays attached and onClose has not fired yet.
+    expect(failingOutput.listenerCount('error')).toBe(1)
+    expect(onClose).not.toHaveBeenCalled()
+
+    const writeErr = new Error('async write failure')
+    finishWrite(writeErr)
+    await closed
+
+    expect(onError).toHaveBeenCalledTimes(1)
+    expect(onError).toHaveBeenCalledWith(writeErr)
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(failingOutput.listenerCount('error')).toBe(0)
+
+    // 2. Failing async write after explicit dispose(): error still reaches onError once, then detaches.
+    let finishWrite2!: (err?: Error | null) => void
+    const failingOutput2 = new Writable({
+      write(_chunk, _encoding, callback) {
+        finishWrite2 = callback
+      },
+    })
+    const input2 = new PassThrough()
+    const onError2 = vi.fn()
+    const server2 = createContentMapperServer({ input: input2, output: failingOutput2, onError: onError2 })
+    input2.write(frame({ jsonrpc: '2.0', id: 2, method: 'initialize', params: {} }))
+    await new Promise(resolve => setImmediate(resolve))
+    server2.dispose()
+
+    expect(failingOutput2.listenerCount('error')).toBe(1)
+    const writeErr2 = new Error('dispose write failure')
+    finishWrite2(writeErr2)
+    await new Promise(resolve => setImmediate(resolve))
+    await new Promise(resolve => setImmediate(resolve))
+
+    expect(onError2).toHaveBeenCalledTimes(1)
+    expect(onError2).toHaveBeenCalledWith(writeErr2)
+    expect(failingOutput2.listenerCount('error')).toBe(0)
+
+    // 3. Successful async write after input.end(): listener detaches and onClose fires once write completes.
+    let finishWrite3!: (err?: Error | null) => void
+    const slowOutput = new Writable({
+      write(_chunk, _encoding, callback) {
+        finishWrite3 = callback
+      },
+    })
+    const input3 = new PassThrough()
+    const onError3 = vi.fn()
+    let resolveClosed3!: () => void
+    const closed3 = new Promise<void>((resolve) => {
+      resolveClosed3 = resolve
+    })
+    const onClose3 = vi.fn(() => resolveClosed3())
+
+    createContentMapperServer({ input: input3, output: slowOutput, onError: onError3, onClose: onClose3 })
+    input3.write(frame({ jsonrpc: '2.0', id: 3, method: 'initialize', params: {} }))
+    input3.end()
+    await new Promise(resolve => setImmediate(resolve))
+
+    expect(slowOutput.listenerCount('error')).toBe(1)
+    expect(onClose3).not.toHaveBeenCalled()
+
+    finishWrite3()
+    await closed3
+
+    expect(onError3).not.toHaveBeenCalled()
+    expect(onClose3).toHaveBeenCalledTimes(1)
+    expect(slowOutput.listenerCount('error')).toBe(0)
+
+    // 4. Input stream errors also forward to onError and clean up listeners.
+    const input4 = new PassThrough()
+    const output4 = new PassThrough()
+    const onError4 = vi.fn()
+    const server4 = createContentMapperServer({ input: input4, output: output4, onError: onError4 })
+    const readErr = new Error('input read failure')
+    input4.emit('error', readErr)
+    expect(onError4).toHaveBeenCalledWith(readErr)
+    server4.dispose()
+    expect(input4.listenerCount('error')).toBe(0)
+    expect(output4.listenerCount('error')).toBe(0)
   })
 })
 

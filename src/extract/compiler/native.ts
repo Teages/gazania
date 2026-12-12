@@ -482,10 +482,18 @@ export class NativeDriver implements CompilerDriver {
         .filter(diagnostic => diagnostic.code !== 18003)
       if (configDiagnostics.length > 0) {
         const message = formatDiagnostic(configDiagnostics[0]!)
-        program.dispose()
-        updated.dispose()
-        if (this.snapshot === updated) {
-          this.snapshot = undefined
+        try {
+          program.dispose()
+        }
+        finally {
+          try {
+            updated.dispose()
+          }
+          finally {
+            if (this.snapshot === updated) {
+              this.snapshot = undefined
+            }
+          }
         }
         throw new Error(`Invalid tsconfig or content mapper configuration at "${this.configPath}": ${message}`)
       }
@@ -565,15 +573,24 @@ export class NativeDriver implements CompilerDriver {
       dispose: () => {
         try {
           program.dispose()
-          updated.dispose()
-          if (this.snapshot === updated) {
-            this.snapshot = undefined
+        }
+        catch (e) {
+          if (!(e instanceof Error)) {
+            throw e
           }
+        }
+        try {
+          updated.dispose()
         }
         catch (e) {
           // Double dispose / server teardown races are non-fatal.
           if (!(e instanceof Error)) {
             throw e
+          }
+        }
+        finally {
+          if (this.snapshot === updated) {
+            this.snapshot = undefined
           }
         }
       },

@@ -14,6 +14,7 @@ import type {
 import type { SchemaTransformOptions } from './transform'
 import { Buffer } from 'node:buffer'
 import process from 'node:process'
+import { setImmediate } from 'node:timers'
 import { DiagnosticCode, transformSchema } from './transform'
 
 /** Protocol revision this mapper speaks. */
@@ -89,9 +90,49 @@ export function createContentMapperServer(options: ContentMapperServerOptions): 
   let negotiatedEncoding: PositionEncoding = preferredEncoding
   let pending: Buffer = Buffer.alloc(0)
   let disposed = false
+  let pendingWrites = 0
+  let pendingErrorTicks = 0
+  let outputDetached = false
+  let pendingClose = false
+  const reportedErrors = new WeakSet<object>()
 
   const reportError = (error: unknown): void => {
+    // A failing Writable._write invokes both the write callback and the
+    // stream's 'error' event with the same Error instance; report it once.
+    if (error !== null && typeof error === 'object') {
+      if (reportedErrors.has(error)) {
+        return
+      }
+      reportedErrors.add(error)
+    }
     options.onError?.(error)
+  }
+
+  const offListener = (
+    stream: NodeJS.EventEmitter,
+    event: string,
+    listener: (...args: any[]) => void,
+  ): void => {
+    if (typeof stream.off === 'function') {
+      stream.off(event, listener)
+    }
+    else if (typeof stream.removeListener === 'function') {
+      stream.removeListener(event, listener)
+    }
+  }
+
+  const maybeFinalizeOutput = (): void => {
+    if (!disposed || pendingWrites > 0 || pendingErrorTicks > 0) {
+      return
+    }
+    if (!outputDetached) {
+      outputDetached = true
+      offListener(options.output, 'error', reportError)
+    }
+    if (pendingClose) {
+      pendingClose = false
+      options.onClose?.()
+    }
   }
 
   function write(message: unknown): void {
@@ -99,7 +140,35 @@ export function createContentMapperServer(options: ContentMapperServerOptions): 
       return
     }
     const body = JSON.stringify(message)
-    options.output.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`)
+    const frame = `Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`
+    pendingWrites++
+    let settled = false
+    const onSettled = (error?: Error | null): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      pendingWrites = Math.max(0, pendingWrites - 1)
+      if (error) {
+        reportError(error)
+        // Node emits the stream 'error' event via process.nextTick after the
+        // write callback (including when the callback ran inside a microtask);
+        // defer detachment to setImmediate so nextTick always drains first.
+        pendingErrorTicks++
+        setImmediate(() => {
+          pendingErrorTicks = Math.max(0, pendingErrorTicks - 1)
+          maybeFinalizeOutput()
+        })
+        return
+      }
+      maybeFinalizeOutput()
+    }
+    try {
+      options.output.write(frame, onSettled)
+    }
+    catch (error) {
+      onSettled(error instanceof Error ? error : new Error(errorMessage(error)))
+    }
   }
 
   function respond(id: string | number | null | undefined, result: unknown): void {
@@ -261,23 +330,26 @@ export function createContentMapperServer(options: ContentMapperServerOptions): 
     }
     disposed = true
     projects.clear()
-    options.input.off?.('data', onData)
-    options.input.off?.('end', onEnd)
-    options.input.off?.('close', onEnd)
-    options.output.off?.('error', reportError)
+    offListener(options.input, 'data', onData)
+    offListener(options.input, 'end', onEnd)
+    offListener(options.input, 'close', onEnd)
+    offListener(options.input, 'error', reportError)
+    maybeFinalizeOutput()
     return true
   }
 
   function onEnd(): void {
-    if (!cleanup()) {
+    if (disposed) {
       return
     }
-    options.onClose?.()
+    pendingClose = true
+    cleanup()
   }
 
   options.input.on('data', onData)
   options.input.on('end', onEnd)
   options.input.on('close', onEnd)
+  options.input.on('error', reportError)
   options.output.on('error', reportError)
   if (typeof (options.input as { resume?: () => void }).resume === 'function') {
     ;(options.input as { resume: () => void }).resume()
