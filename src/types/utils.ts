@@ -241,12 +241,25 @@ type _RequireInputFromType<T>
         : Array<_RequireInputFromType<Item>> | _RequireInputBaseValue<NonNullable<Item>>
       : _RequireInputBaseValue<T>
 
+// Strip outer GraphQL nullability from an Input for @oneOf fields (which require a single non-null value)
+type NonNullInput<T extends Input<any, any>>
+  = T extends Input<infer FieldType, any>
+    ? Input<NonNullable<FieldType>, false>
+    : never
+
+// Build an exclusive single-key union for GraphQL @oneOf input objects
+type OneOfRecord<T extends Record<string, any>> = {
+  [K in keyof T]: FlatRecord<{ [P in K]: T[K] } & { [P in Exclude<keyof T, K>]?: never }>
+}[keyof T]
+
 // Resolve the scalar/input-object direct value (no array, no null wrapper)
 type _RequireInputBaseValue<T>
   = T extends BaseScalar<any, any, infer InputType>
     ? UnpackEnumInput<InputType>
-    : T extends InputObjectType<any, infer Fields>
-      ? RelaxedOptional<{ [K in keyof Fields]: RequireInput<Fields[K]> }>
+    : T extends InputObjectType<any, infer Fields, infer OneOf>
+      ? OneOf extends true
+        ? OneOfRecord<{ [K in keyof Fields]: RequireInput<NonNullInput<Fields[K]>> }>
+        : RelaxedOptional<{ [K in keyof Fields]: RequireInput<Fields[K]> }>
       : never
 
 export type RequireInputOrVariable<T extends Input<any, any>>
@@ -271,8 +284,10 @@ type _RequireInputOrVariableFromType<T>
 type _RequireInputOrVariableBaseValue<T>
   = T extends BaseScalar<any, any, infer InputType>
     ? InputType // keep packed enums as-is (callers can pass factory functions or variables)
-    : T extends InputObjectType<any, infer Fields>
-      ? RelaxedOptional<{ [K in keyof Fields]: RequireInputOrVariable<Fields[K]> }>
+    : T extends InputObjectType<any, infer Fields, infer OneOf>
+      ? OneOf extends true
+        ? OneOfRecord<{ [K in keyof Fields]: RequireInputOrVariable<NonNullInput<Fields[K]>> }>
+        : RelaxedOptional<{ [K in keyof Fields]: RequireInputOrVariable<Fields[K]> }>
       : never
 
 export type SchemaRequire<Gazania extends TypedGazania<any>, Modifier extends string>

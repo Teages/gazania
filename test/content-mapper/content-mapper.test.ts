@@ -326,4 +326,55 @@ export const badNull = gazania.query('BadNull').select($ => $.select([{
     expect(diagnostics.length).toBeGreaterThan(0)
     expect(diagnostics.some(d => d.file?.endsWith('query.ts'))).toBe(true)
   })
+
+  it('enforces @oneOf single non-null field constraint on input objects', () => {
+    const schema = `input UserByInput @oneOf {
+  id: ID
+  email: String
+}
+
+type Query {
+  user(by: UserByInput!): String
+}
+`
+    const validFixture = createFixture({
+      'schema.graphqls': schema,
+      'query.ts': `import type { Schema } from './schema.graphqls'
+import { createGazania } from 'gazania'
+
+const gazania = createGazania({} as Schema)
+export const byId = gazania.query('ById').select($ => $.select([{
+  user: $ => $.args({ by: { id: '1' } }),
+}]))
+export const byEmail = gazania.query('ByEmail').select($ => $.select([{
+  user: $ => $.args({ by: { email: 'a@example.com' } }),
+}]))
+export const byVar = gazania.query('ByVar').vars({ id: 'ID!' }).select(($, v) => $.select([{
+  user: $ => $.args({ by: { id: v.id } }),
+}]))
+`,
+    })
+    expect(diagnosticsOf(validFixture)).toEqual([])
+
+    for (const invalidArgs of [
+      '{}',
+      '{ id: "1", email: "a@example.com" }',
+      '{ id: null }',
+    ]) {
+      const invalidFixture = createFixture({
+        'schema.graphqls': schema,
+        'query.ts': `import type { Schema } from './schema.graphqls'
+import { createGazania } from 'gazania'
+
+const gazania = createGazania({} as Schema)
+export const bad = gazania.query('Bad').select($ => $.select([{
+  user: $ => $.args({ by: ${invalidArgs} }),
+}]))
+`,
+      })
+      const diagnostics = diagnosticsOf(invalidFixture)
+      expect(diagnostics.length).toBeGreaterThan(0)
+      expect(diagnostics.some(d => d.file?.endsWith('query.ts'))).toBe(true)
+    }
+  })
 })
