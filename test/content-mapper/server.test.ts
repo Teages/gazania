@@ -307,7 +307,7 @@ describe('content mapper server', () => {
     expect(response.error.code).toBe(JsonRpcErrorCode.ParseError)
   })
 
-  it('forwards output-stream errors to onError and removes listener on dispose', () => {
+  it('forwards output-stream errors to onError and removes listeners on dispose and input end', async () => {
     const input = new PassThrough()
     const output = new PassThrough()
     const onError = vi.fn()
@@ -318,6 +318,26 @@ describe('content mapper server', () => {
     expect(onError).toHaveBeenCalledWith(err)
 
     server.dispose()
+    expect(output.listenerCount('error')).toBe(0)
+
+    // Input termination before dispose() also detaches the output listener.
+    const input2 = new PassThrough()
+    const onError2 = vi.fn()
+    let resolveClosed!: () => void
+    const closed = new Promise<void>((resolve) => {
+      resolveClosed = resolve
+    })
+    const onClose2 = vi.fn(() => resolveClosed())
+    const server2 = createContentMapperServer({ input: input2, output, onError: onError2, onClose: onClose2 })
+    expect(output.listenerCount('error')).toBe(1)
+
+    input2.end()
+    await closed
+    expect(onClose2).toHaveBeenCalledTimes(1)
+    expect(output.listenerCount('error')).toBe(0)
+
+    // Subsequent dispose() stays idempotent.
+    server2.dispose()
     expect(output.listenerCount('error')).toBe(0)
   })
 })

@@ -255,12 +255,23 @@ export function createContentMapperServer(options: ContentMapperServerOptions): 
     }
   }
 
-  const onEnd = (): void => {
+  const cleanup = (): boolean => {
     if (disposed) {
-      return
+      return false
     }
     disposed = true
     projects.clear()
+    options.input.off?.('data', onData)
+    options.input.off?.('end', onEnd)
+    options.input.off?.('close', onEnd)
+    options.output.off?.('error', reportError)
+    return true
+  }
+
+  function onEnd(): void {
+    if (!cleanup()) {
+      return
+    }
     options.onClose?.()
   }
 
@@ -274,15 +285,7 @@ export function createContentMapperServer(options: ContentMapperServerOptions): 
 
   return {
     dispose: () => {
-      if (disposed) {
-        return
-      }
-      disposed = true
-      projects.clear()
-      options.input.off?.('data', onData)
-      options.input.off?.('end', onEnd)
-      options.input.off?.('close', onEnd)
-      options.output.off?.('error', reportError)
+      cleanup()
     },
   }
 }
