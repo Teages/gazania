@@ -97,7 +97,12 @@ const doc = gazania.query('GetUser')
     const parsed = driver.parseTSConfig(`${baseDir}/tsconfig.json`, system)
     const { manifest } = staticExtractCrossFile(
       [`${baseDir}/src/fragments/user.ts`, `${baseDir}/src/query.ts`],
-      { tsconfig: parsed, driver, hash: sha256, system },
+      {
+        tsconfig: parsed,
+        driver,
+        hash: sha256,
+        system,
+      },
     )
     expect(manifest.operations).toHaveProperty('GetUser')
     expect(manifest.operations.GetUser!.body).toContain('...UserFields')
@@ -152,7 +157,11 @@ function makeRealFixtureDir(queryBody: string): string {
       module: 'esnext',
       moduleResolution: 'bundler',
       strict: true,
-      paths: { gazania: [join(projectRoot, 'src', 'index.ts')] },
+      paths: {
+        gazania: [
+          join(projectRoot, 'src', 'index.ts'),
+        ],
+      },
     },
     include: ['src'],
   }))
@@ -214,7 +223,9 @@ describe('extract() compiler-server lifecycle', { timeout: 120_000 }, () => {
             module: 'esnext',
             moduleResolution: 'bundler',
             strict: true,
-            paths: { gazania: [`${projectRoot}/src/index.ts`] },
+            paths: {
+              gazania: [`${projectRoot}/src/index.ts`],
+            },
           },
           include: ['src'],
         }),
@@ -240,16 +251,21 @@ describe('minimal ExtractFS and extended tsconfig support', { timeout: 120_000 }
   it('extracts cross-file partials using a minimal in-memory ExtractFS (no directoryExists/getDirectories)', async () => {
     const baseDir = '/vfs/minimal-fs'
     const files = new Map<string, string>([
-      [`${baseDir}/tsconfig.json`, JSON.stringify({
-        compilerOptions: {
-          target: 'esnext',
-          module: 'esnext',
-          moduleResolution: 'bundler',
-          strict: true,
-          paths: { gazania: [`${projectRoot}/src/index.ts`] },
-        },
-        include: ['src'],
-      })],
+      [
+        `${baseDir}/tsconfig.json`,
+        JSON.stringify({
+          compilerOptions: {
+            target: 'esnext',
+            module: 'esnext',
+            moduleResolution: 'bundler',
+            strict: true,
+            paths: {
+              gazania: [`${projectRoot}/src/index.ts`],
+            },
+          },
+          include: ['src'],
+        }),
+      ],
       [`${baseDir}/src/fragments/user.ts`, `import { gazania } from 'gazania'
 export const userPartial = gazania.partial('UserFields')
   .on('User')
@@ -266,8 +282,12 @@ export const GetUser = gazania.query('GetUser')
       readFile: (path: string) => files.get(path) ?? nodeFileSystem.readFile(path),
       fileExists: (path: string) => files.has(path) || (nodeFileSystem.fileExists?.(path) ?? false),
       readDirectory: (dir: string, extensions?: readonly string[]) => {
-        const prefix = dir.endsWith('/') ? dir : `${dir}/`
-        return [...files.keys()].filter(k =>
+        const prefix = dir.endsWith('/')
+          ? dir
+          : `${dir}/`
+        return [
+          ...files.keys(),
+        ].filter(k =>
           k.startsWith(prefix) && (!extensions || extensions.some(ext => k.endsWith(ext))),
         )
       },
@@ -323,12 +343,21 @@ export const GetUser = gazania.query('GetUser')
           moduleResolution: 'bundler',
           strict: true,
         },
-        contentMappers: [{ package: 'vize', extensions: ['.vue'] }],
+        contentMappers: [
+          {
+            package: 'vize',
+            extensions: ['.vue'],
+          },
+        ],
       }))
       writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify({
         extends: './tsconfig.base.json',
         compilerOptions: {
-          paths: { gazania: [join(projectRoot, 'src', 'index.ts')] },
+          paths: {
+            gazania: [
+              join(projectRoot, 'src', 'index.ts'),
+            ],
+          },
         },
         include: ['src'],
       }))
@@ -374,7 +403,9 @@ export const GetUser = gazania.query('GetUser')
           moduleResolution: 'bundler',
           strict: true,
           paths: {
-            'gazania': [join(projectRoot, 'src', 'index.ts')],
+            'gazania': [
+              join(projectRoot, 'src', 'index.ts'),
+            ],
             '@shared/*': ['./src/*'],
           },
         },
@@ -430,7 +461,12 @@ export const GetUser = gazania.query('GetSharedUser')
       writeFileSync(join(dir, 'missing-mapper', 'tsconfig.json'), JSON.stringify({
         compilerOptions: { target: 'esnext', module: 'esnext', moduleResolution: 'bundler' },
         include: ['src'],
-        contentMappers: [{ package: 'nonexistent-mapper-pkg-xyz', extensions: ['.vue'] }],
+        contentMappers: [
+          {
+            package: 'nonexistent-mapper-pkg-xyz',
+            extensions: ['.vue'],
+          },
+        ],
       }))
       writeFileSync(join(dir, 'missing-mapper', 'src', 'a.vue'), `<script lang="ts">export const a = 1</script>\n`)
 
@@ -494,10 +530,19 @@ export const GetUser = gazania.query('GetSharedUser')
           moduleResolution: 'bundler',
           strict: true,
           jsx: 'preserve',
-          paths: { gazania: [join(projectRoot, 'src', 'index.ts')] },
+          paths: {
+            gazania: [
+              join(projectRoot, 'src', 'index.ts'),
+            ],
+          },
         },
         include: ['src'],
-        contentMappers: [{ package: 'vize', extensions: ['.vue'] }],
+        contentMappers: [
+          {
+            package: 'vize',
+            extensions: ['.vue'],
+          },
+        ],
       }))
       // Mapped .vue file
       writeFileSync(join(dir, 'src', 'mapped.vue'), `<script lang="ts">

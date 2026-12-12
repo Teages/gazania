@@ -18,17 +18,21 @@ export const gazania = createGazania(API)
  * Fetch all users.
  */
 const GetUsersQuery = gazania.query('GetUsers')
-  .select($ => $.select([{
-    users: $ => $.select(['id', 'name']),
-  }]))
+  .select($ => $.select([
+    {
+      users: $ => $.select(['id', 'name']),
+    },
+  ]))
 
 const _WithFragmentQuery = gazania.query('GetUsersWithFragment')
-  .select($ => $.select([{
-    users: $ => $.select([
-      ...UserPartial({}),
-      ...UserSection({}),
-    ]),
-  }]))
+  .select($ => $.select([
+    {
+      users: $ => $.select([
+        ...UserPartial({}),
+        ...UserSection({}),
+      ]),
+    },
+  ]))
 
 const result = await client.request(GetUsersQuery)
 

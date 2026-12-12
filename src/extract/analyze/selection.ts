@@ -432,7 +432,9 @@ if (import.meta.vitest) {
     const { parseSource } = await import('../parse')
     const ast = parseSource(`(${code})`) as any
     const node = ast.body[0].expression
-    return node.type === 'ParenthesizedExpression' ? node.expression : node
+    return node.type === 'ParenthesizedExpression'
+      ? node.expression
+      : node
   }
 
   async function _parseStatement(code: string): Promise<any> {
@@ -492,13 +494,17 @@ if (import.meta.vitest) {
     walk(callbackNode)
 
     const mockSymbol = {}
-    const mockType = { isUnion: () => false }
+    const mockType = {
+      isUnion: () => false,
+    }
 
     return {
       checker: {
         getTypeAtLocation: () => mockType,
         getPropertyOfType: (_t: any, name: string) =>
-          name === ' $fragmentName' ? mockSymbol : undefined,
+          name === ' $fragmentName'
+            ? mockSymbol
+            : undefined,
         getTypeOfSymbol: () => ({
           isUnion: () => false,
           isStringLiteral: () => true,
@@ -506,7 +512,9 @@ if (import.meta.vitest) {
         }),
         getSymbolAtLocation: () => undefined,
         getExportsOfModule: () => [],
-        stringPropertyOf: (_t: any, name: string) => (name === ' $fragmentName' ? fragmentName : null),
+        stringPropertyOf: (_t: any, name: string) => (name === ' $fragmentName'
+          ? fragmentName
+          : null),
       } as any,
       nodeMap,
       builderNames: [],

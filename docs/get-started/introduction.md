@@ -30,13 +30,15 @@ const gazania = createGazania('https://api.example.com/graphql')
 // Build a query with full type inference
 const userQuery = gazania.query('GetUser')
   .vars({ id: 'Int!' })
-  .select(($, vars) => $.select([{
-    user: $ => $.args({ id: vars.id }).select([
-      'id',
-      'name',
-      'email',
-    ]),
-  }]))
+  .select(($, vars) => $.select([
+    {
+      user: $ => $.args({ id: vars.id }).select([
+        'id',
+        'name',
+        'email',
+      ]),
+    }
+  ]))
 
 // Types are automatically inferred
 type Result = ResultOf<typeof userQuery>

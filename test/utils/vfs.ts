@@ -44,8 +44,12 @@ export function createVFS(files: Record<string, string>): ExtractSystem {
       includes?: readonly string[] | undefined,
       depth?: number,
     ): string[] => {
-      const prefix = path.endsWith('/') ? path : `${path}/`
-      return [...fileMap.keys()].filter((f) => {
+      const prefix = path.endsWith('/')
+        ? path
+        : `${path}/`
+      return [
+        ...fileMap.keys(),
+      ].filter((f) => {
         if (!f.startsWith(prefix)) {
           return false
         }
@@ -82,7 +86,9 @@ export function createVFS(files: Record<string, string>): ExtractSystem {
     },
     directoryExists: (dir: string) => dirSet.has(dir),
     getDirectories: (dir: string) => {
-      const prefix = dir.endsWith('/') ? dir : `${dir}/`
+      const prefix = dir.endsWith('/')
+        ? dir
+        : `${dir}/`
       const result = new Set<string>()
       for (const d of dirSet) {
         if (!d.startsWith(prefix)) {
@@ -125,14 +131,24 @@ export function createTestingSystem(
     ): string[] => {
       const virtual = vfs.readDirectory(path, extensions, excludes, includes, depth)
       const real = nodeFileSystem.readDirectory(path, extensions, excludes, includes, depth)
-      return [...new Set([...virtual, ...real])]
+      return [
+        ...new Set([
+          ...virtual,
+          ...real,
+        ]),
+      ]
     },
     directoryExists: (dir: string) =>
       (vfs.directoryExists?.(dir) ?? false) || (nodeFileSystem.directoryExists?.(dir) ?? false),
     getDirectories: (dir: string) => {
       const virtual = vfs.getDirectories?.(dir) ?? []
       const real = nodeFileSystem.getDirectories?.(dir) ?? []
-      return [...new Set([...virtual, ...real])]
+      return [
+        ...new Set([
+          ...virtual,
+          ...real,
+        ]),
+      ]
     },
   }
 }

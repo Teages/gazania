@@ -47,7 +47,10 @@ const userFragment = gazania.fragment('UserFields')
     'id',
     'name',
     {
-      email: $ => $.directives(['@include', { if: vars.includeEmail }]),
+      email: $ => $.directives([
+        '@include',
+        { if: vars.includeEmail }
+      ]),
     },
   ]))
 ```
@@ -59,7 +62,12 @@ Add directives to the fragment definition itself:
 ```ts
 const userFragment = gazania.fragment('UserFields')
   .on('User')
-  .directives(() => [['@deprecated', { reason: 'use NewUserFields' }]])
+  .directives(() => [
+    [
+      '@deprecated',
+      { reason: 'use NewUserFields' }
+    ]
+  ])
   .select($ => $.select(['id', 'name']))
 ```
 
@@ -78,7 +86,12 @@ When combined with variables, the directive function receives the variable proxi
 const userFragment = gazania.fragment('UserFields')
   .on('User')
   .vars({ skip: 'Boolean!' })
-  .directives(vars => [['@skip', { if: vars.skip }]])
+  .directives(vars => [
+    [
+      '@skip',
+      { if: vars.skip }
+    ]
+  ])
   .select(($, vars) => $.select(['id', 'name']))
 ```
 
@@ -101,12 +114,14 @@ Spread a partial into a query's selection using the spread syntax:
 ```ts
 const query = gazania.query('GetUser')
   .vars({ id: 'Int!' })
-  .select(($, vars) => $.select([{
-    user: $ => $.args({ id: vars.id }).select([
-      ...userPartial(vars),
-      '__typename',
-    ]),
-  }]))
+  .select(($, vars) => $.select([
+    {
+      user: $ => $.args({ id: vars.id }).select([
+        ...userPartial(vars),
+        '__typename',
+      ]),
+    }
+  ]))
 ```
 
 This produces a query that uses a fragment spread:
@@ -132,11 +147,18 @@ You can pass directives when spreading a partial (applied to the fragment spread
 
 ```ts
 const query = gazania.query('GetUser')
-  .select($ => $.select([{
-    user: $ => $.select([
-      ...userPartial($, [['@cached', { ttl: 30 }]]),
-    ]),
-  }]))
+  .select($ => $.select([
+    {
+      user: $ => $.select([
+        ...userPartial($, [
+          [
+            '@cached',
+            { ttl: 30 }
+          ]
+        ]),
+      ]),
+    }
+  ]))
 ```
 
 This produces:
@@ -160,7 +182,12 @@ To add directives to the fragment definition itself, use `.directives()` on the 
 ```ts
 const userPartial = gazania.partial('UserFields')
   .on('User')
-  .directives(() => [['@deprecated', { reason: 'use newUserPartial' }]])
+  .directives(() => [
+    [
+      '@deprecated',
+      { reason: 'use newUserPartial' }
+    ]
+  ])
   .select($ => $.select(['id', 'name', 'email']))
 ```
 
@@ -186,7 +213,10 @@ const userPartial = gazania.partial('UserFields')
     'id',
     'name',
     {
-      email: $ => $.directives(['@include', { if: vars.includeEmail }]),
+      email: $ => $.directives([
+        '@include',
+        { if: vars.includeEmail }
+      ]),
     },
   ]))
 ```
@@ -201,12 +231,14 @@ const userBasicFields = gazania.section('UserBasicFields')
   .select($ => $.select(['id', 'name', 'email']))
 
 const query = gazania.query('GetUsers')
-  .select($ => $.select([{
-    users: $ => $.select([
-      ...userBasicFields({}),
-      '__typename',
-    ]),
-  }]))
+  .select($ => $.select([
+    {
+      users: $ => $.select([
+        ...userBasicFields({}),
+        '__typename',
+      ]),
+    }
+  ]))
 ```
 
 The generated GraphQL is still a fragment spread:
@@ -290,12 +322,14 @@ const userCardPartial = gazania.partial('UserCardFields')
 
 // Compose into a query
 const getUsersQuery = gazania.query('GetUsers')
-  .select($ => $.select([{
-    users: $ => $.select([
-      ...userCardPartial({}),
-      '__typename',
-    ]),
-  }]))
+  .select($ => $.select([
+    {
+      users: $ => $.select([
+        ...userCardPartial({}),
+        '__typename',
+      ]),
+    }
+  ]))
 
 // result.users items are masked — concrete fields are not directly accessible
 type QueryResult = ResultOf<typeof getUsersQuery>

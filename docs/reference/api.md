@@ -152,7 +152,12 @@ Returns: `OperationBuilderWithoutVars`
 
 ```ts
 gazania.query('Test')
-  .directives(() => [['@cached', { ttl: 60 }]])
+  .directives(() => [
+    [
+      '@cached',
+      { ttl: 60 }
+    ]
+  ])
 ```
 
 ### `.select(callback)`
@@ -199,9 +204,11 @@ Returns: `DocumentNode` (typed as `TypedDocumentNode`)
 ```ts
 gazania.query('Test')
   .vars({ id: 'Int!' })
-  .select(($, vars) => $.select([{
-    user: $ => $.args({ id: vars.id }).select(['name']),
-  }]))
+  .select(($, vars) => $.select([
+    {
+      user: $ => $.args({ id: vars.id }).select(['name']),
+    }
+  ]))
 ```
 
 ---
@@ -241,7 +248,12 @@ Returns: `FragmentBuilderOnType`
 ```ts
 gazania.fragment('UserFields')
   .on('User')
-  .directives(() => [['@deprecated', { reason: 'use NewFields' }]])
+  .directives(() => [
+    [
+      '@deprecated',
+      { reason: 'use NewFields' }
+    ]
+  ])
   .select($ => $.select(['id', 'name', 'email']))
 ```
 
@@ -312,7 +324,12 @@ Returns: `PartialBuilderOnType`
 ```ts
 const userPartial = gazania.partial('UserFields')
   .on('User')
-  .directives(() => [['@deprecated', { reason: 'use newPartial' }]])
+  .directives(() => [
+    [
+      '@deprecated',
+      { reason: 'use newPartial' }
+    ]
+  ])
   .select($ => $.select(['id', 'name']))
 ```
 
@@ -329,9 +346,13 @@ const userPartial = gazania.partial('UserFields')
 
 // Usage in a query
 gazania.query('GetUser')
-  .select($ => $.select([{
-    user: $ => $.select([...userPartial({})]),
-  }]))
+  .select($ => $.select([
+    {
+      user: $ => $.select([
+        ...userPartial({})
+      ]),
+    }
+  ]))
 ```
 
 ### PartialBuilderOnTypeWithVar
@@ -605,7 +626,12 @@ Thrown when Gazania detects calls that it cannot statically evaluate.
 
 ```ts
 try {
-  await extract({ dir: resolve('src'), tsconfig: resolve('tsconfig.json'), hash, fs: nodeFileSystem })
+  await extract({
+    dir: resolve('src'),
+    tsconfig: resolve('tsconfig.json'),
+    hash,
+    fs: nodeFileSystem
+  })
 }
 catch (err) {
   if (err instanceof ExtractionError) {
@@ -650,8 +676,14 @@ import { validateManifestBySchema } from 'gazania/extract'
 import { buildASTSchema, parse } from 'graphql'
 
 const schemasByHash = new Map([
-  ['sha256:abc...', buildASTSchema(parse(blogSdl))],
-  ['sha256:def...', buildASTSchema(parse(shopSdl))],
+  [
+    'sha256:abc...',
+    buildASTSchema(parse(blogSdl))
+  ],
+  [
+    'sha256:def...',
+    buildASTSchema(parse(shopSdl))
+  ],
 ])
 
 const { errors, warnings, unmatched } = validateManifestBySchema(manifest, schemasByHash)
@@ -721,7 +753,9 @@ await extract({
     readFile: path => vfs.get(path),
     fileExists: path => vfs.has(path),
     readDirectory: (dir, extensions) =>
-      [...vfs.keys()].filter(k => k.startsWith(dir) && (!extensions || extensions.some(e => k.endsWith(e)))),
+      [
+        ...vfs.keys()
+      ].filter(k => k.startsWith(dir) && (!extensions || extensions.some(e => k.endsWith(e)))),
   },
 })
 ```

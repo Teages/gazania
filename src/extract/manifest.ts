@@ -112,7 +112,12 @@ export function addDocumentToManifest(
         }
       }
     }
-    manifest.operations[anonKey] = { body, hash: hashStr, locs: [loc], schemaHash }
+    manifest.operations[anonKey] = {
+      body,
+      hash: hashStr,
+      locs: [loc],
+      schemaHash,
+    }
   }
   else if (type === 'fragment') {
     const fragmentMode: FragmentMode = mode ?? 'fragment'
@@ -126,7 +131,14 @@ export function addDocumentToManifest(
         `Duplicate fragment name "${name}": first defined at ${existing.locs[0]!.start.line}:${existing.locs[0]!.start.column}, redefined at ${loc.start.line}:${loc.start.column}`,
       )
     }
-    manifest.fragments[name] = { body, hash: hashStr, locs: [{ ...loc, fragmentMode }], schemaHash }
+    manifest.fragments[name] = {
+      body,
+      hash: hashStr,
+      locs: [
+        { ...loc, fragmentMode },
+      ],
+      schemaHash,
+    }
   }
   else {
     const existing = manifest.operations[name]
@@ -139,6 +151,11 @@ export function addDocumentToManifest(
         `Duplicate operation name "${name}": first defined at ${existing.locs[0]!.start.line}:${existing.locs[0]!.start.column}, redefined at ${loc.start.line}:${loc.start.column}`,
       )
     }
-    manifest.operations[name] = { body, hash: hashStr, locs: [loc], schemaHash }
+    manifest.operations[name] = {
+      body,
+      hash: hashStr,
+      locs: [loc],
+      schemaHash,
+    }
   }
 }

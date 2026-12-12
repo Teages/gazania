@@ -31,13 +31,15 @@ const gazania = createGazania('https://api.example.com/graphql')
 
 const userQuery = gazania.query('GetUser')
   .vars({ id: 'Int!' })
-  .select(($, vars) => $.select([{
-    user: $ => $.args({ id: vars.id }).select([
-      'id',
-      'name',
-      'email',
-    ]),
-  }]))
+  .select(($, vars) => $.select([
+    {
+      user: $ => $.args({ id: vars.id }).select([
+        'id',
+        'name',
+        'email',
+      ]),
+    }
+  ]))
 
 type Result = ResultOf<typeof userQuery>
 // { user: { id: number, name: string, email: string } }

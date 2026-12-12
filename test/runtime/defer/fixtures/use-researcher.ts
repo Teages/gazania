@@ -12,11 +12,13 @@ import { ResearcherContactInfoPage_ResearcherPartial } from './contact-info'
 // use-researcher.ts evaluated inside the cycle, so the spread inside .select()
 // would throw.
 export const ContactInfoQuery = gazania.query('ContactInfo')
-  .select(($, vars) => $.select([{
-    researcher: $ => $.select([
-      ...ResearcherContactInfoPage_ResearcherPartial(vars),
-    ]),
-  }]))
+  .select(($, vars) => $.select([
+    {
+      researcher: $ => $.select([
+        ...ResearcherContactInfoPage_ResearcherPartial(vars),
+      ]),
+    },
+  ]))
 
 export function useResearcher() {
   let res: boolean | null = null
@@ -32,5 +34,7 @@ export function useResearcher() {
 
   request().then(result => res = result)
 
-  return { getRes: () => res }
+  return {
+    getRes: () => res,
+  }
 }

@@ -6,9 +6,11 @@ describe('gazania runtime', () => {
   describe('simple query', () => {
     it('query with no name and no variables', () => {
       const doc = gazania.query()
-        .select($ => $.select([{
-          hello: $ => $.args({ name: 'world' }),
-        }]))
+        .select($ => $.select([
+          {
+            hello: $ => $.args({ name: 'world' }),
+          },
+        ]))
 
       expect(print(doc)).toMatchInlineSnapshot(`
         "{
@@ -46,11 +48,16 @@ describe('gazania runtime', () => {
     it('query with variables', () => {
       const doc = gazania.query('FetchAnime')
         .vars({ id: 'Int!' })
-        .select(($, vars) => $.select([{
-          Media: $ => $.args({ id: vars.id }).select(['id', {
-            title: $ => $.select(['romaji', 'english', 'native']),
-          }]),
-        }]))
+        .select(($, vars) => $.select([
+          {
+            Media: $ => $.args({ id: vars.id }).select([
+              'id',
+              {
+                title: $ => $.select(['romaji', 'english', 'native']),
+              },
+            ]),
+          },
+        ]))
 
       expect(print(doc)).toMatchInlineSnapshot(`
         "query FetchAnime($id: Int!) {
@@ -69,9 +76,11 @@ describe('gazania runtime', () => {
     it('variables with default values', () => {
       const doc = gazania.query('FetchAnime')
         .vars({ id: 'Int = 127549' })
-        .select(($, vars) => $.select([{
-          Media: $ => $.args({ id: vars.id }).select(['id']),
-        }]))
+        .select(($, vars) => $.select([
+          {
+            Media: $ => $.args({ id: vars.id }).select(['id']),
+          },
+        ]))
 
       expect(print(doc)).toMatchInlineSnapshot(`
         "query FetchAnime($id: Int = 127549) {
@@ -85,9 +94,11 @@ describe('gazania runtime', () => {
     it('variables with string default', () => {
       const doc = gazania.query('Test')
         .vars({ title: 'String = "hello"' })
-        .select(($, vars) => $.select([{
-          search: $ => $.args({ title: vars.title }),
-        }]))
+        .select(($, vars) => $.select([
+          {
+            search: $ => $.args({ title: vars.title }),
+          },
+        ]))
 
       expect(print(doc)).toMatchInlineSnapshot(`
         "query Test($title: String = "hello") {
@@ -99,9 +110,11 @@ describe('gazania runtime', () => {
     it('variables with enum default', () => {
       const doc = gazania.query('Test')
         .vars({ status: 'PostStatus = PUBLISHED' })
-        .select(($, vars) => $.select([{
-          posts: $ => $.args({ status: vars.status }).select(['id']),
-        }]))
+        .select(($, vars) => $.select([
+          {
+            posts: $ => $.args({ status: vars.status }).select(['id']),
+          },
+        ]))
 
       expect(print(doc)).toMatchInlineSnapshot(`
         "query Test($status: PostStatus = PUBLISHED) {
@@ -115,9 +128,11 @@ describe('gazania runtime', () => {
     it('list type variable', () => {
       const doc = gazania.query('Test')
         .vars({ tags: '[String!]!' })
-        .select(($, vars) => $.select([{
-          search: $ => $.args({ tags: vars.tags }).select(['id']),
-        }]))
+        .select(($, vars) => $.select([
+          {
+            search: $ => $.args({ tags: vars.tags }).select(['id']),
+          },
+        ]))
 
       expect(print(doc)).toMatchInlineSnapshot(`
         "query Test($tags: [String!]!) {
@@ -133,15 +148,20 @@ describe('gazania runtime', () => {
     it('enum in args via field dollar', () => {
       const doc = gazania.query('FetchAnime')
         .vars({ id: 'Int = 127549' })
-        .select(($, vars) => $.select([{
-          Media: $ => $.args({ id: vars.id, type: $.enum('ANIME') })
-            .select([
-              'id',
-              {
-                title: $ => $.select(['romaji', 'english', 'native']),
-              },
-            ]),
-        }]))
+        .select(($, vars) => $.select([
+          {
+            Media: $ => $.args({
+              id: vars.id,
+              type: $.enum('ANIME'),
+            })
+              .select([
+                'id',
+                {
+                  title: $ => $.select(['romaji', 'english', 'native']),
+                },
+              ]),
+          },
+        ]))
 
       expect(print(doc)).toMatchInlineSnapshot(`
         "query FetchAnime($id: Int = 127549) {
@@ -159,9 +179,13 @@ describe('gazania runtime', () => {
 
     it('enum via gazania.enum', () => {
       const doc = gazania.query()
-        .select($ => $.select([{
-          media: $ => $.args({ type: gazania.enum('ANIME') }).select(['id']),
-        }]))
+        .select($ => $.select([
+          {
+            media: $ => $.args({
+              type: gazania.enum('ANIME'),
+            }).select(['id']),
+          },
+        ]))
 
       expect(print(doc)).toMatchInlineSnapshot(`
         "{
@@ -188,9 +212,11 @@ describe('gazania runtime', () => {
 
     it('alias in object', () => {
       const doc = gazania.query()
-        .select($ => $.select([{
-          'myUser: user': $ => $.args({ id: 1 }).select(['id', 'name']),
-        }]))
+        .select($ => $.select([
+          {
+            'myUser: user': $ => $.args({ id: 1 }).select(['id', 'name']),
+          },
+        ]))
 
       expect(print(doc)).toMatchInlineSnapshot(`
         "{
@@ -207,15 +233,17 @@ describe('gazania runtime', () => {
     it('typed inline fragment', () => {
       const doc = gazania.query('Search')
         .vars({ term: 'String!' })
-        .select(($, vars) => $.select([{
-          search: $ => $.args({ query: vars.term }).select([
-            '__typename',
-            {
-              '... on Post': $ => $.select(['title', 'content']),
-              '... on Video': $ => $.select(['title', 'duration']),
-            },
-          ]),
-        }]))
+        .select(($, vars) => $.select([
+          {
+            search: $ => $.args({ query: vars.term }).select([
+              '__typename',
+              {
+                '... on Post': $ => $.select(['title', 'content']),
+                '... on Video': $ => $.select(['title', 'duration']),
+              },
+            ]),
+          },
+        ]))
 
       expect(print(doc)).toMatchInlineSnapshot(`
         "query Search($term: String!) {
@@ -236,15 +264,17 @@ describe('gazania runtime', () => {
 
     it('generic inline fragment (spread)', () => {
       const doc = gazania.query()
-        .select($ => $.select([{
-          search: $ => $.select([
-            '__typename',
-            {
-              '...': $ => $.select(['id', 'createdAt']),
-              '... on Post': $ => $.select(['title']),
-            },
-          ]),
-        }]))
+        .select($ => $.select([
+          {
+            search: $ => $.select([
+              '__typename',
+              {
+                '...': $ => $.select(['id', 'createdAt']),
+                '... on Post': $ => $.select(['title']),
+              },
+            ]),
+          },
+        ]))
 
       expect(print(doc)).toMatchInlineSnapshot(`
         "{
@@ -271,7 +301,10 @@ describe('gazania runtime', () => {
           'id',
           'name',
           {
-            email: $ => $.directives(['@include', { if: vars.includeEmail }]),
+            email: $ => $.directives([
+              '@include',
+              { if: vars.includeEmail },
+            ]),
           },
         ]))
 
@@ -287,10 +320,15 @@ describe('gazania runtime', () => {
     it('object field with @skip', () => {
       const doc = gazania.query('Test')
         .vars({ hidePosts: 'Boolean! = false' })
-        .select(($, vars) => $.select([{
-          posts: $ => $.directives(['@skip', { if: vars.hidePosts }])
-            .select(['id', 'title']),
-        }]))
+        .select(($, vars) => $.select([
+          {
+            posts: $ => $.directives([
+              '@skip',
+              { if: vars.hidePosts },
+            ])
+              .select(['id', 'title']),
+          },
+        ]))
 
       expect(print(doc)).toMatchInlineSnapshot(`
         "query Test($hidePosts: Boolean! = false) {
@@ -305,10 +343,15 @@ describe('gazania runtime', () => {
     it('args + directive combined', () => {
       const doc = gazania.query('Test')
         .vars({ name: 'String!', show: 'Boolean!' })
-        .select(($, vars) => $.select([{
-          greeting: $ => $.args({ name: vars.name })
-            .directives(['@include', { if: vars.show }]),
-        }]))
+        .select(($, vars) => $.select([
+          {
+            greeting: $ => $.args({ name: vars.name })
+              .directives([
+                '@include',
+                { if: vars.show },
+              ]),
+          },
+        ]))
 
       expect(print(doc)).toMatchInlineSnapshot(`
         "query Test($name: String!, $show: Boolean!) {
@@ -320,7 +363,12 @@ describe('gazania runtime', () => {
     it('operation-level directives', () => {
       const doc = gazania.query('CachedQuery')
         .vars({ maxAge: 'Int!' })
-        .directives(vars => [['@cache', { maxAge: vars.maxAge }]])
+        .directives(vars => [
+          [
+            '@cache',
+            { maxAge: vars.maxAge },
+          ],
+        ])
         .select($ => $.select(['data']))
 
       expect(print(doc)).toMatchInlineSnapshot(`
@@ -335,13 +383,15 @@ describe('gazania runtime', () => {
     it('basic mutation', () => {
       const doc = gazania.mutation('CreateUser')
         .vars({ input: 'CreateUserInput!' })
-        .select(($, vars) => $.select([{
-          createUser: $ => $.args({ input: vars.input }).select([
-            'id',
-            'name',
-            'email',
-          ]),
-        }]))
+        .select(($, vars) => $.select([
+          {
+            createUser: $ => $.args({ input: vars.input }).select([
+              'id',
+              'name',
+              'email',
+            ]),
+          },
+        ]))
 
       expect(print(doc)).toMatchInlineSnapshot(`
         "mutation CreateUser($input: CreateUserInput!) {
@@ -359,15 +409,17 @@ describe('gazania runtime', () => {
     it('basic subscription', () => {
       const doc = gazania.subscription('OnMessage')
         .vars({ channelId: 'ID!' })
-        .select(($, vars) => $.select([{
-          onMessage: $ => $.args({ channelId: vars.channelId }).select([
-            'id',
-            'text',
-            {
-              sender: $ => $.select(['id', 'name']),
-            },
-          ]),
-        }]))
+        .select(($, vars) => $.select([
+          {
+            onMessage: $ => $.args({ channelId: vars.channelId }).select([
+              'id',
+              'text',
+              {
+                sender: $ => $.select(['id', 'name']),
+              },
+            ]),
+          },
+        ]))
 
       expect(print(doc)).toMatchInlineSnapshot(`
         "subscription OnMessage($channelId: ID!) {
@@ -407,7 +459,10 @@ describe('gazania runtime', () => {
           'id',
           'name',
           {
-            email: $ => $.directives(['@include', { if: vars.includeEmail }]),
+            email: $ => $.directives([
+              '@include',
+              { if: vars.includeEmail },
+            ]),
           },
         ]))
 
@@ -429,12 +484,14 @@ describe('gazania runtime', () => {
 
       const doc = gazania.query('GetUser')
         .vars({ id: 'ID!' })
-        .select(($, vars) => $.select([{
-          user: $ => $.args({ id: vars.id }).select([
-            ...userPartial(vars),
-            '__typename',
-          ]),
-        }]))
+        .select(($, vars) => $.select([
+          {
+            user: $ => $.args({ id: vars.id }).select([
+              ...userPartial(vars),
+              '__typename',
+            ]),
+          },
+        ]))
 
       expect(print(doc)).toMatchInlineSnapshot(`
         "query GetUser($id: ID!) {
@@ -457,15 +514,20 @@ describe('gazania runtime', () => {
     it('full AniList-style query', () => {
       const doc = gazania.query('FetchAnime')
         .vars({ id: 'Int = 127549' })
-        .select(($, vars) => $.select([{
-          Media: $ => $.args({ id: vars.id, type: $.enum('ANIME') })
-            .select([
-              'id',
-              {
-                title: $ => $.select(['romaji', 'english', 'native']),
-              },
-            ]),
-        }]))
+        .select(($, vars) => $.select([
+          {
+            Media: $ => $.args({
+              id: vars.id,
+              type: $.enum('ANIME'),
+            })
+              .select([
+                'id',
+                {
+                  title: $ => $.select(['romaji', 'english', 'native']),
+                },
+              ]),
+          },
+        ]))
 
       expect(print(doc)).toMatchInlineSnapshot(`
         "query FetchAnime($id: Int = 127549) {
@@ -490,17 +552,25 @@ describe('gazania runtime', () => {
           includeEmail: 'Boolean! = false',
           hidePosts: 'Boolean! = false',
         })
-        .select(($, vars) => $.select([{
-          user: $ => $.args({ id: vars.userId }).select([
-            'id',
-            'name',
-            {
-              email: $ => $.directives(['@include', { if: vars.includeEmail }]),
-              posts: $ => $.directives(['@skip', { if: vars.hidePosts }])
-                .select(['id', 'title']),
-            },
-          ]),
-        }]))
+        .select(($, vars) => $.select([
+          {
+            user: $ => $.args({ id: vars.userId }).select([
+              'id',
+              'name',
+              {
+                email: $ => $.directives([
+                  '@include',
+                  { if: vars.includeEmail },
+                ]),
+                posts: $ => $.directives([
+                  '@skip',
+                  { if: vars.hidePosts },
+                ])
+                  .select(['id', 'title']),
+              },
+            ]),
+          },
+        ]))
 
       expect(print(doc)).toMatchInlineSnapshot(`
         "query Dashboard($userId: ID!, $includeEmail: Boolean! = false, $hidePosts: Boolean! = false) {
@@ -521,17 +591,22 @@ describe('gazania runtime', () => {
   describe('argument types', () => {
     it('handles various argument value types', () => {
       const doc = gazania.query()
-        .select($ => $.select([{
-          field: $ => $.args({
-            str: 'hello',
-            int: 42,
-            float: 3.14,
-            bool: true,
-            nil: null,
-            list: [1, 2, 3],
-            obj: { key: 'value', nested: { a: 1 } },
-          }),
-        }]))
+        .select($ => $.select([
+          {
+            field: $ => $.args({
+              str: 'hello',
+              int: 42,
+              float: 3.14,
+              bool: true,
+              nil: null,
+              list: [1, 2, 3],
+              obj: {
+                key: 'value',
+                nested: { a: 1 },
+              },
+            }),
+          },
+        ]))
 
       expect(print(doc)).toMatchInlineSnapshot(`
         "{
@@ -552,9 +627,11 @@ describe('gazania runtime', () => {
   describe('scalar field dollar', () => {
     it('scalar field: $ => $ (identity return)', () => {
       const doc = gazania.query()
-        .select($ => $.select([{
-          fieldName: $ => $,
-        }]))
+        .select($ => $.select([
+          {
+            fieldName: $ => $,
+          },
+        ]))
 
       expect(print(doc)).toMatchInlineSnapshot(`
         "{
@@ -565,9 +642,11 @@ describe('gazania runtime', () => {
 
     it('scalar field: true shorthand', () => {
       const doc = gazania.query()
-        .select($ => $.select([{
-          fieldName: true,
-        }]))
+        .select($ => $.select([
+          {
+            fieldName: true,
+          },
+        ]))
 
       expect(print(doc)).toMatchInlineSnapshot(`
         "{
@@ -584,12 +663,14 @@ describe('gazania runtime', () => {
         .select($ => $.select(['id', 'name', 'email']))
 
       const doc = gazania.query('GetUser')
-        .select($ => $.select([{
-          user: $ => $.select([
-            ...userSection({}),
-            '__typename',
-          ]),
-        }]))
+        .select($ => $.select([
+          {
+            user: $ => $.select([
+              ...userSection({}),
+              '__typename',
+            ]),
+          },
+        ]))
 
       expect(print(doc)).toMatchInlineSnapshot(`
         "query GetUser {
@@ -613,11 +694,18 @@ describe('gazania runtime', () => {
         .select($ => $.select(['id', 'name', 'email']))
 
       const doc = gazania.query('GetUser')
-        .select($ => $.select([{
-          user: $ => $.select([
-            ...userSection({}, [['@include', { if: true }]]),
-          ]),
-        }]))
+        .select($ => $.select([
+          {
+            user: $ => $.select([
+              ...userSection({}, [
+                [
+                  '@include',
+                  { if: true },
+                ],
+              ]),
+            ]),
+          },
+        ]))
 
       expect(print(doc)).toMatchInlineSnapshot(`
         "query GetUser {
@@ -647,11 +735,13 @@ describe('gazania runtime', () => {
 
       const doc = gazania.query('GetUsers')
         .vars({ cat: 'CategoryEnum' })
-        .select(($, vars) => $.select([{
-          users: $ => $.select([
-            ...sayingsSection(vars),
-          ]),
-        }]))
+        .select(($, vars) => $.select([
+          {
+            users: $ => $.select([
+              ...sayingsSection(vars),
+            ]),
+          },
+        ]))
 
       expect(print(doc)).toMatchInlineSnapshot(`
         "query GetUsers($cat: CategoryEnum) {
@@ -680,12 +770,14 @@ describe('gazania runtime', () => {
         .select($ => $.select(['email']))
 
       const doc = gazania.query('GetUsers')
-        .select($ => $.select([{
-          users: $ => $.select([
-            ...nameSection({}),
-            ...emailPartial({}),
-          ]),
-        }]))
+        .select($ => $.select([
+          {
+            users: $ => $.select([
+              ...nameSection({}),
+              ...emailPartial({}),
+            ]),
+          },
+        ]))
 
       expect(print(doc)).toMatchInlineSnapshot(`
         "query GetUsers {
@@ -716,12 +808,14 @@ describe('gazania runtime', () => {
         .select($ => $.select(['email']))
 
       const doc = gazania.query('GetUsers')
-        .select($ => $.select([{
-          users: $ => $.select([
-            ...nameSection({}),
-            ...emailSection({}),
-          ]),
-        }]))
+        .select($ => $.select([
+          {
+            users: $ => $.select([
+              ...nameSection({}),
+              ...emailSection({}),
+            ]),
+          },
+        ]))
 
       expect(print(doc)).toMatchInlineSnapshot(`
         "query GetUsers {

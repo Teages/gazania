@@ -41,7 +41,9 @@ describe('circular partial reference detection', () => {
         // TS 7 has no baseUrl: `paths` targets resolve against the tsconfig
         // directory, so point straight at the repo's gazania entry.
         paths: {
-          gazania: [join(resolve(process.cwd()), 'src', 'index.ts')],
+          gazania: [
+            join(resolve(process.cwd()), 'src', 'index.ts'),
+          ],
         },
       },
       include: ['src'],

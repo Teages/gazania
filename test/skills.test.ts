@@ -29,10 +29,16 @@ describe('skills examples', () => {
   it('variables and arguments example', () => {
     const FindAdminQuery = gazania.query('FindAdmin')
       .vars({ name: 'String!' })
-      .select(($, vars) => $.select([{
-        users: $ => $.args({ name: vars.name, first: 1, role: gazania.enum('ADMIN') })
-          .select(['id', 'name', 'email']),
-      }]))
+      .select(($, vars) => $.select([
+        {
+          users: $ => $.args({
+            name: vars.name,
+            first: 1,
+            role: gazania.enum('ADMIN'),
+          })
+            .select(['id', 'name', 'email']),
+        },
+      ]))
 
     const output = print(FindAdminQuery)
 
@@ -51,17 +57,27 @@ describe('skills examples', () => {
   it('directive example', () => {
     const WithDirectiveQuery = gazania.query('WithDirective')
       .vars({ includeEmail: 'Boolean!' })
-      .directives(vars => [['@cache', { disable: vars.includeEmail }]])
-      .select(($, vars) => $.select([{
-        users: $ => $.args({ first: 1 })
-          .select([
-            'id',
-            'name',
-            {
-              email: $ => $.directives(['@include', { if: vars.includeEmail }]),
-            },
-          ]),
-      }]))
+      .directives(vars => [
+        [
+          '@cache',
+          { disable: vars.includeEmail },
+        ],
+      ])
+      .select(($, vars) => $.select([
+        {
+          users: $ => $.args({ first: 1 })
+            .select([
+              'id',
+              'name',
+              {
+                email: $ => $.directives([
+                  '@include',
+                  { if: vars.includeEmail },
+                ]),
+              },
+            ]),
+        },
+      ]))
 
     const output = print(WithDirectiveQuery)
 
@@ -83,12 +99,14 @@ describe('skills examples', () => {
       .select($ => $.select(['id', 'name', 'email']))
 
     const UserBasicInfoQuery = gazania.query('UserBasicInfo')
-      .select(($, vars) => $.select([{
-        users: $ => $.args({ first: 1 })
-          .select([
-            ...UserBasicInfo_UserFragment(vars),
-          ]),
-      }]))
+      .select(($, vars) => $.select([
+        {
+          users: $ => $.args({ first: 1 })
+            .select([
+              ...UserBasicInfo_UserFragment(vars),
+            ]),
+        },
+      ]))
 
     const output = print(UserBasicInfoQuery)
 

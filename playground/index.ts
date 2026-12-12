@@ -26,13 +26,18 @@ const MediaFragment = schema.partial('MediaFragment')
 
 const query = schema.query('FetchAnime')
   .vars({ id: 'Int = 127549' })
-  .select(($, vars) => $.select([{
-    Media: $ => $.args({ id: vars.id, type: schema.enum('ANIME') })
-      .select([
-        'id',
-        ...MediaFragment(vars),
-      ]),
-  }]))
+  .select(($, vars) => $.select([
+    {
+      Media: $ => $.args({
+        id: vars.id,
+        type: schema.enum('ANIME'),
+      })
+        .select([
+          'id',
+          ...MediaFragment(vars),
+        ]),
+    },
+  ]))
 
 function printResult(data: { media?: FragmentOf<typeof MediaFragment> | null }) {
   const media = readFragment(MediaFragment, data.media)

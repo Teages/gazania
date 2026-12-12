@@ -106,24 +106,30 @@ The GraphQL schema source. Accepts several formats:
 
 ```ts
 export default defineConfig({
-  schemas: [{
-    schema: 'https://api.example.com/graphql',
-    output: 'src/schema.ts',
-  }],
+  schemas: [
+    {
+      schema: 'https://api.example.com/graphql',
+      output: 'src/schema.ts',
+    }
+  ],
 })
 
 export default defineConfig({
-  schemas: [{
-    schema: './schema.graphql',
-    output: 'src/schema.ts',
-  }],
+  schemas: [
+    {
+      schema: './schema.graphql',
+      output: 'src/schema.ts',
+    }
+  ],
 })
 
 export default defineConfig({
-  schemas: [{
-    schema: './introspection.json',
-    output: 'src/schema.ts',
-  }],
+  schemas: [
+    {
+      schema: './introspection.json',
+      output: 'src/schema.ts',
+    }
+  ],
 })
 ```
 
@@ -131,16 +137,18 @@ export default defineConfig({
 
 ```ts
 export default defineConfig({
-  schemas: [{
-    schema: {
-      url: 'https://api.example.com/graphql',
-      headers: {
-        Authorization: 'Bearer my-token',
+  schemas: [
+    {
+      schema: {
+        url: 'https://api.example.com/graphql',
+        headers: {
+          Authorization: 'Bearer my-token',
+        },
+        method: 'POST', // default: 'POST'
       },
-      method: 'POST', // default: 'POST'
-    },
-    output: 'src/schema.ts',
-  }],
+      output: 'src/schema.ts',
+    }
+  ],
 })
 ```
 
@@ -154,16 +162,18 @@ export default defineConfig({
 
 ```ts
 export default defineConfig({
-  schemas: [{
-    schema: {
-      sdl: `
+  schemas: [
+    {
+      schema: {
+        sdl: `
         type Query {
           hello: String!
         }
       `,
-    },
-    output: 'src/schema.ts',
-  }],
+      },
+      output: 'src/schema.ts',
+    }
+  ],
 })
 ```
 
@@ -175,12 +185,14 @@ export default defineConfig({
 
 ```ts
 export default defineConfig({
-  schemas: [{
-    schema: {
-      json: '{ "data": { "__schema": { ... } } }',
-    },
-    output: 'src/schema.ts',
-  }],
+  schemas: [
+    {
+      schema: {
+        json: '{ "data": { "__schema": { ... } } }',
+      },
+      output: 'src/schema.ts',
+    }
+  ],
 })
 ```
 
@@ -192,17 +204,21 @@ export default defineConfig({
 
 ```ts
 export default defineConfig({
-  schemas: [{
-    schema: async () => {
-      const response = await fetch('https://api.example.com/graphql', {
-        method: 'POST',
-        body: JSON.stringify({ query: getIntrospectionQuery() }),
-      })
-      const result = await response.json()
-      return buildClientSchema(result.data)
-    },
-    output: 'src/schema.ts',
-  }],
+  schemas: [
+    {
+      schema: async () => {
+        const response = await fetch('https://api.example.com/graphql', {
+          method: 'POST',
+          body: JSON.stringify({
+            query: getIntrospectionQuery()
+          }),
+        })
+        const result = await response.json()
+        return buildClientSchema(result.data)
+      },
+      output: 'src/schema.ts',
+    }
+  ],
 })
 ```
 
@@ -219,19 +235,23 @@ Output file path for the generated TypeScript definitions. Relative paths are re
 
 ```ts
 export default defineConfig({
-  schemas: [{
-    schema: 'https://api.example.com/graphql',
-    output: 'src/schema.ts',
-  }],
+  schemas: [
+    {
+      schema: 'https://api.example.com/graphql',
+      output: 'src/schema.ts',
+    }
+  ],
 })
 ```
 
 ```ts
 export default defineConfig({
-  schemas: [{
-    schema: 'https://api.example.com/graphql',
-    output: './generated/graphql-types.ts',
-  }],
+  schemas: [
+    {
+      schema: 'https://api.example.com/graphql',
+      output: './generated/graphql-types.ts',
+    }
+  ],
 })
 ```
 
@@ -248,15 +268,17 @@ When a scalar has the same type for input and output:
 
 ```ts
 export default defineConfig({
-  schemas: [{
-    schema: 'https://api.example.com/graphql',
-    output: 'src/schema.ts',
-    scalars: {
-      DateTime: 'string',
-      JSON: 'Record<string, unknown>',
-      BigInt: 'bigint',
-    },
-  }],
+  schemas: [
+    {
+      schema: 'https://api.example.com/graphql',
+      output: 'src/schema.ts',
+      scalars: {
+        DateTime: 'string',
+        JSON: 'Record<string, unknown>',
+        BigInt: 'bigint',
+      },
+    }
+  ],
 })
 ```
 
@@ -266,16 +288,18 @@ When input and output types differ:
 
 ```ts
 export default defineConfig({
-  schemas: [{
-    schema: 'https://api.example.com/graphql',
-    output: 'src/schema.ts',
-    scalars: {
-      Date: {
-        input: 'string', // what you pass as a variable
-        output: 'Date', // what you get back in results
+  schemas: [
+    {
+      schema: 'https://api.example.com/graphql',
+      output: 'src/schema.ts',
+      scalars: {
+        Date: {
+          input: 'string', // what you pass as a variable
+          output: 'Date', // what you get back in results
+        },
       },
-    },
-  }],
+    }
+  ],
 })
 ```
 

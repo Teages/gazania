@@ -44,7 +44,9 @@ export interface MatchFilesOptions {
 const wildcardCharCodes = [42, 63] // * ?
 
 function toRegex(pattern: string | undefined, caseSensitive: boolean): RegExp | undefined {
-  return pattern === undefined ? undefined : new RegExp(pattern, caseSensitive ? '' : 'i')
+  return pattern === undefined
+    ? undefined
+    : new RegExp(pattern, caseSensitive ? '' : 'i')
 }
 
 function hasExtension(absolute: string): boolean {
@@ -55,7 +57,9 @@ function hasExtension(absolute: string): boolean {
 }
 
 function joinChildPath(dir: string, child: string): string {
-  return dir.endsWith('/') ? `${dir}${child}` : `${dir}/${child}`
+  return dir.endsWith('/')
+    ? `${dir}${child}`
+    : `${dir}/${child}`
 }
 
 /** The non-wildcard prefix of an include spec; walking starts there. */
@@ -72,19 +76,25 @@ function getIncludeBasePath(absolute: string): string {
   }
   if (hasExtension(absolute)) {
     const cut = absolute.lastIndexOf('/')
-    return cut < root.length ? root : absolute.slice(0, cut)
+    return cut < root.length
+      ? root
+      : absolute.slice(0, cut)
   }
   return absolute
 }
 
 function containsPath(parent: string, child: string, caseSensitive: boolean): boolean {
-  const fold = (p: string) => (caseSensitive ? p : p.toLowerCase())
+  const fold = (p: string) => (caseSensitive
+    ? p
+    : p.toLowerCase())
   const foldedParent = fold(parent)
   const foldedChild = fold(child)
   if (foldedChild === foldedParent) {
     return true
   }
-  const prefix = foldedParent.endsWith('/') ? foldedParent : `${foldedParent}/`
+  const prefix = foldedParent.endsWith('/')
+    ? foldedParent
+    : `${foldedParent}/`
   return foldedChild.startsWith(prefix)
 }
 
@@ -99,7 +109,9 @@ function getBasePaths(path: string, includes: readonly string[] | undefined, cas
       const absolute = combineAbsolute(path, include)
       return getIncludeBasePath(absolute)
     })
-  const fold = (value: string) => (caseSensitive ? value : value.toLowerCase())
+  const fold = (value: string) => (caseSensitive
+    ? value
+    : value.toLowerCase())
   includeBasePaths.sort((a, b) => compareStrings(fold(a), fold(b)))
   for (const includeBasePath of includeBasePaths) {
     if (basePaths.every(basePath => !containsPath(basePath, includeBasePath, caseSensitive))) {
@@ -117,7 +129,9 @@ function compareStrings(a: string, b: string): number {
   if (a === b) {
     return 0
   }
-  return a < b ? -1 : 1
+  return a < b
+    ? -1
+    : 1
 }
 
 /** Anchor bare subpatterns into one alternation regex for directory pruning. */
@@ -139,7 +153,9 @@ export function matchFiles(options: MatchFilesOptions): string[] {
   const path = normalizePath(options.path)
   const currentDirectory = normalizePath(options.currentDirectory)
   const scanRoot = combineAbsolute(currentDirectory, path)
-  const extensions = options.extensions && options.extensions.length > 0 ? options.extensions : undefined
+  const extensions = options.extensions && options.extensions.length > 0
+    ? options.extensions
+    : undefined
 
   const patternBase = scanRoot
   const hasExplicitIncludes = Boolean(options.includes && options.includes.some(spec => !!spec))
@@ -185,7 +201,9 @@ export function matchFiles(options: MatchFilesOptions): string[] {
         continue
       }
       const includeIndex = includeFilePatterns.findIndex(re => re.test(absoluteName))
-      const bucket = includeIndex === -1 ? undefined : fileBuckets[includeIndex]
+      const bucket = includeIndex === -1
+        ? undefined
+        : fileBuckets[includeIndex]
       bucket?.push(name)
     }
     if (depth !== undefined) {
@@ -211,5 +229,7 @@ export function matchFiles(options: MatchFilesOptions): string[] {
     visitDirectory(basePathToVisit, basePathToVisit, options.depth)
   }
 
-  return includeFilePatternsCount > 0 ? fileBuckets.flat() : unmatchedFiles
+  return includeFilePatternsCount > 0
+    ? fileBuckets.flat()
+    : unmatchedFiles
 }

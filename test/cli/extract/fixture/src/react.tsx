@@ -12,12 +12,14 @@ const GetUsersQuery = gazania.query('GetUsers_React').select($ =>
 )
 
 const _WithFragmentQuery = gazania.query('GetUsersWithFragment_React')
-  .select($ => $.select([{
-    users: $ => $.select([
-      ...UserPartial({}),
-      ...UserSection({}),
-    ]),
-  }]))
+  .select($ => $.select([
+    {
+      users: $ => $.select([
+        ...UserPartial({}),
+        ...UserSection({}),
+      ]),
+    },
+  ]))
 
 interface User {
   id: string
@@ -36,7 +38,9 @@ function App() {
         setUsers((data as { users?: User[] }).users ?? [])
       }
       catch (err) {
-        setError(err instanceof Error ? err.message : String(err))
+        setError(err instanceof Error
+          ? err.message
+          : String(err))
       }
       finally {
         setLoading(false)
@@ -45,7 +49,13 @@ function App() {
   }, [])
 
   return (
-    <main style={{ maxWidth: '42rem', margin: '0 auto', padding: '2rem', fontFamily: 'system-ui, sans-serif' }}>
+    <main style={{
+      maxWidth: '42rem',
+      margin: '0 auto',
+      padding: '2rem',
+      fontFamily: 'system-ui, sans-serif',
+    }}
+    >
       <h1>Gazania Persisted Queries (React)</h1>
       {loading
         ? (

@@ -140,7 +140,9 @@ function buildField(
       : undefined,
     name: { kind: Kind.NAME, value: name },
     selectionSet,
-    arguments: args.length > 0 ? args : undefined,
+    arguments: args.length > 0
+      ? args
+      : undefined,
     directives,
   }
 }
@@ -148,7 +150,10 @@ function buildField(
 function parseFieldKey(key: string): { alias: string | undefined, name: string } {
   const colonIndex = key.indexOf(':')
   if (colonIndex === -1) {
-    return { alias: undefined, name: key.trim() }
+    return {
+      alias: undefined,
+      name: key.trim(),
+    }
   }
   return {
     alias: key.slice(0, colonIndex).trim(),
@@ -194,9 +199,11 @@ if (import.meta.vitest) {
 
     it('parses object with callback (scalar)', () => {
       const ctx = createDocumentNodeContext()
-      const node = parseSelectionSet([{
-        hello: $ => $.args({ name: 'world' }),
-      }], ctx)
+      const node = parseSelectionSet([
+        {
+          hello: $ => $.args({ name: 'world' }),
+        },
+      ], ctx)
       const field = node.selections[0] as any
       expect(field.name.value).toBe('hello')
       expect(field.arguments).toHaveLength(1)
@@ -204,7 +211,9 @@ if (import.meta.vitest) {
 
     it('parses object with true (scalar shorthand)', () => {
       const ctx = createDocumentNodeContext()
-      const node = parseSelectionSet([{ id: true }], ctx)
+      const node = parseSelectionSet([
+        { id: true },
+      ], ctx)
       const field = node.selections[0] as any
       expect(field.name.value).toBe('id')
       expect(field.selectionSet).toBeUndefined()
@@ -212,9 +221,11 @@ if (import.meta.vitest) {
 
     it('parses nested selection (object field)', () => {
       const ctx = createDocumentNodeContext()
-      const node = parseSelectionSet([{
-        user: $ => $.select(['id', 'name']),
-      }], ctx)
+      const node = parseSelectionSet([
+        {
+          user: $ => $.select(['id', 'name']),
+        },
+      ], ctx)
       const field = node.selections[0] as any
       expect(field.name.value).toBe('user')
       expect(field.selectionSet.selections).toHaveLength(2)
@@ -222,9 +233,11 @@ if (import.meta.vitest) {
 
     it('parses inline fragment with type condition', () => {
       const ctx = createDocumentNodeContext()
-      const node = parseSelectionSet([{
-        '... on Post': $ => $.select(['title']),
-      }], ctx)
+      const node = parseSelectionSet([
+        {
+          '... on Post': $ => $.select(['title']),
+        },
+      ], ctx)
       const fragment = node.selections[0] as any
       expect(fragment.kind).toBe(Kind.INLINE_FRAGMENT)
       expect(fragment.typeCondition.name.value).toBe('Post')
@@ -232,9 +245,11 @@ if (import.meta.vitest) {
 
     it('parses generic inline fragment', () => {
       const ctx = createDocumentNodeContext()
-      const node = parseSelectionSet([{
-        '...': $ => $.select(['id']),
-      }], ctx)
+      const node = parseSelectionSet([
+        {
+          '...': $ => $.select(['id']),
+        },
+      ], ctx)
       const fragment = node.selections[0] as any
       expect(fragment.kind).toBe(Kind.INLINE_FRAGMENT)
       expect(fragment.typeCondition).toBeUndefined()
@@ -247,9 +262,11 @@ if (import.meta.vitest) {
 
     it('throws on inline fragment without sub-selection', () => {
       const ctx = createDocumentNodeContext()
-      expect(() => parseSelectionSet([{
-        '... on Post': true,
-      }], ctx)).toThrow('Inline fragment must have a selection set')
+      expect(() => parseSelectionSet([
+        {
+          '... on Post': true,
+        },
+      ], ctx)).toThrow('Inline fragment must have a selection set')
     })
   })
 }

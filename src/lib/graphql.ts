@@ -91,25 +91,43 @@ export function parseType(input: string, _options?: unknown): TypeNode {
     if (inner.startsWith('[')) {
       return {
         kind: Kind.NON_NULL_TYPE,
-        type: { kind: Kind.LIST_TYPE, type: parseType(inner.slice(1, -1)) },
+        type: {
+          kind: Kind.LIST_TYPE,
+          type: parseType(inner.slice(1, -1)),
+        },
       }
     }
     return {
       kind: Kind.NON_NULL_TYPE,
-      type: { kind: Kind.NAMED_TYPE, name: { kind: Kind.NAME, value: inner } },
+      type: {
+        kind: Kind.NAMED_TYPE,
+        name: { kind: Kind.NAME, value: inner },
+      },
     }
   }
   if (s.startsWith('[')) {
-    return { kind: Kind.LIST_TYPE, type: parseType(s.slice(1, -1)) }
+    return {
+      kind: Kind.LIST_TYPE,
+      type: parseType(s.slice(1, -1)),
+    }
   }
-  return { kind: Kind.NAMED_TYPE, name: { kind: Kind.NAME, value: s } }
+  return {
+    kind: Kind.NAMED_TYPE,
+    name: { kind: Kind.NAME, value: s },
+  }
 }
 
 export function parseValue(input: string, _options?: unknown): ValueNode {
   const s = input.trim()
 
   if (s.startsWith('$')) {
-    return { kind: Kind.VARIABLE, name: { kind: Kind.NAME, value: s.slice(1) } }
+    return {
+      kind: Kind.VARIABLE,
+      name: {
+        kind: Kind.NAME,
+        value: s.slice(1),
+      },
+    }
   }
   if (s === 'null') {
     return { kind: Kind.NULL }
@@ -122,21 +140,35 @@ export function parseValue(input: string, _options?: unknown): ValueNode {
   }
 
   if (s.startsWith('"""')) {
-    return { kind: Kind.STRING, value: s.slice(3, -3), block: true }
+    return {
+      kind: Kind.STRING,
+      value: s.slice(3, -3),
+      block: true,
+    }
   }
   if (s.startsWith('"')) {
-    return { kind: Kind.STRING, value: _parseStringValue(s) }
+    return {
+      kind: Kind.STRING,
+      value: _parseStringValue(s),
+    }
   }
 
   if (s.startsWith('[')) {
     const inner = s.slice(1, -1).trim()
-    const items = inner ? _splitValues(inner) : []
-    return { kind: Kind.LIST, values: items.map(parseValue) }
+    const items = inner
+      ? _splitValues(inner)
+      : []
+    return {
+      kind: Kind.LIST,
+      values: items.map(parseValue),
+    }
   }
 
   if (s.startsWith('{')) {
     const inner = s.slice(1, -1).trim()
-    const pairs = inner ? _splitValues(inner) : []
+    const pairs = inner
+      ? _splitValues(inner)
+      : []
     return {
       kind: Kind.OBJECT,
       fields: pairs.map((pair) => {
@@ -169,7 +201,16 @@ function _parseStringValue(s: string, _options?: unknown): string {
       if (esc[0] === 'u') {
         return String.fromCharCode(Number.parseInt(esc.slice(1), 16))
       }
-      const escapes: Record<string, string> = { '"': '"', '\\': '\\', '/': '/', 'b': '\b', 'f': '\f', 'n': '\n', 'r': '\r', 't': '\t' }
+      const escapes: Record<string, string> = {
+        '"': '"',
+        '\\': '\\',
+        '/': '/',
+        'b': '\b',
+        'f': '\f',
+        'n': '\n',
+        'r': '\r',
+        't': '\t',
+      }
       return escapes[esc[0]]!
     },
   )
@@ -251,7 +292,10 @@ if (import.meta.vitest) {
       it('parses a non-null named type', () => {
         expect(parseType('String!')).toEqual({
           kind: 'NonNullType',
-          type: { kind: 'NamedType', name: { kind: 'Name', value: 'String' } },
+          type: {
+            kind: 'NamedType',
+            name: { kind: 'Name', value: 'String' },
+          },
         })
       })
 
@@ -260,7 +304,10 @@ if (import.meta.vitest) {
           kind: 'NonNullType',
           type: {
             kind: 'ListType',
-            type: { kind: 'NamedType', name: { kind: 'Name', value: 'String' } },
+            type: {
+              kind: 'NamedType',
+              name: { kind: 'Name', value: 'String' },
+            },
           },
         })
       })
@@ -272,7 +319,10 @@ if (import.meta.vitest) {
             kind: 'ListType',
             type: {
               kind: 'NonNullType',
-              type: { kind: 'NamedType', name: { kind: 'Name', value: 'String' } },
+              type: {
+                kind: 'NamedType',
+                name: { kind: 'Name', value: 'String' },
+              },
             },
           },
         })
@@ -283,7 +333,10 @@ if (import.meta.vitest) {
       it('parses a list of a named type', () => {
         expect(parseType('[String]')).toEqual({
           kind: 'ListType',
-          type: { kind: 'NamedType', name: { kind: 'Name', value: 'String' } },
+          type: {
+            kind: 'NamedType',
+            name: { kind: 'Name', value: 'String' },
+          },
         })
       })
 
@@ -292,7 +345,10 @@ if (import.meta.vitest) {
           kind: 'ListType',
           type: {
             kind: 'NonNullType',
-            type: { kind: 'NamedType', name: { kind: 'Name', value: 'String' } },
+            type: {
+              kind: 'NamedType',
+              name: { kind: 'Name', value: 'String' },
+            },
           },
         })
       })
@@ -302,7 +358,10 @@ if (import.meta.vitest) {
           kind: 'ListType',
           type: {
             kind: 'ListType',
-            type: { kind: 'NamedType', name: { kind: 'Name', value: 'Int' } },
+            type: {
+              kind: 'NamedType',
+              name: { kind: 'Name', value: 'Int' },
+            },
           },
         })
       })
@@ -436,7 +495,9 @@ if (import.meta.vitest) {
             },
             {
               kind: 'ListValue',
-              values: [{ kind: 'IntValue', value: '3' }],
+              values: [
+                { kind: 'IntValue', value: '3' },
+              ],
             },
           ],
         })

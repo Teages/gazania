@@ -68,13 +68,15 @@ export function createPartialBuilder<const Name extends string>(name: Name): Par
 
         return (_dollar, directives) => {
           const key = Symbol(PartialContentSymbol.description)
-          return [{
-            [key]: {
-              _fragmentName: name,
-              _documentNode: fragmentDoc,
-              _directives: directives,
+          return [
+            {
+              [key]: {
+                _fragmentName: name,
+                _documentNode: fragmentDoc,
+                _directives: directives,
+              },
             },
-          }] as unknown as SelectionInput
+          ] as unknown as SelectionInput
         }
       }
 
@@ -126,12 +128,14 @@ if (import.meta.vitest) {
 
       const doc = createOperationBuilder('query', 'GetUser')
         .vars({ id: 'ID!' })
-        .select(($, vars) => $.select([{
-          user: $ => $.args({ id: vars.id }).select([
-            ...userPartial(vars),
-            '__typename',
-          ]),
-        }]))
+        .select(($, vars) => $.select([
+          {
+            user: $ => $.args({ id: vars.id }).select([
+              ...userPartial(vars),
+              '__typename',
+            ]),
+          },
+        ]))
 
       const output = print(doc)
       expect(output).toContain('user(id: $id)')
@@ -143,17 +147,21 @@ if (import.meta.vitest) {
       const userPartial = createPartialBuilder('UserFields')
         .on('User')
         .vars({ id: 'ID!' })
-        .select(($, vars) => $.select([{
-          userId: $ => $.args({ id: vars.id }).select(['id']),
-        }]))
+        .select(($, vars) => $.select([
+          {
+            userId: $ => $.args({ id: vars.id }).select(['id']),
+          },
+        ]))
 
       const doc = createOperationBuilder('query', 'GetUser')
         .vars({ id: 'ID!' })
-        .select(($, vars) => $.select([{
-          user: $ => $.args({ id: vars.id }).select([
-            ...userPartial(vars),
-          ]),
-        }]))
+        .select(($, vars) => $.select([
+          {
+            user: $ => $.args({ id: vars.id }).select([
+              ...userPartial(vars),
+            ]),
+          },
+        ]))
 
       const output = print(doc)
       expect(output).toContain('$id: ID!')
@@ -167,11 +175,18 @@ if (import.meta.vitest) {
         .select($ => $.select(['id']))
 
       const doc = createOperationBuilder('query', 'GetUser')
-        .select($ => $.select([{
-          user: $ => $.select([
-            ...userPartial({}, [['@cached', { ttl: 30 }]]),
-          ]),
-        }]))
+        .select($ => $.select([
+          {
+            user: $ => $.select([
+              ...userPartial({}, [
+                [
+                  '@cached',
+                  { ttl: 30 },
+                ],
+              ]),
+            ]),
+          },
+        ]))
 
       const output = print(doc)
       expect(output).toContain('...UserFields @cached(ttl: 30)')
@@ -181,13 +196,22 @@ if (import.meta.vitest) {
     it('creates partial with definition directives', () => {
       const userPartial = createPartialBuilder('UserFields')
         .on('User')
-        .directives(() => [['@deprecated', { reason: 'use NewFields' }]])
+        .directives(() => [
+          [
+            '@deprecated',
+            { reason: 'use NewFields' },
+          ],
+        ])
         .select($ => $.select(['id']))
 
       const doc = createOperationBuilder('query', 'GetUser')
-        .select($ => $.select([{
-          user: $ => $.select([...userPartial({})]),
-        }]))
+        .select($ => $.select([
+          {
+            user: $ => $.select([
+              ...userPartial({}),
+            ]),
+          },
+        ]))
 
       const output = print(doc)
       expect(output).toContain('fragment UserFields on User @deprecated(reason: "use NewFields")')
@@ -197,14 +221,23 @@ if (import.meta.vitest) {
       const userPartial = createPartialBuilder('UserFields')
         .on('User')
         .vars({ skip: 'Boolean!' })
-        .directives(vars => [['@skip', { if: vars.skip }]])
+        .directives(vars => [
+          [
+            '@skip',
+            { if: vars.skip },
+          ],
+        ])
         .select($ => $.select(['id']))
 
       const doc = createOperationBuilder('query', 'GetUser')
         .vars({ skip: 'Boolean!' })
-        .select(($, vars) => $.select([{
-          user: $ => $.select([...userPartial(vars)]),
-        }]))
+        .select(($, vars) => $.select([
+          {
+            user: $ => $.select([
+              ...userPartial(vars),
+            ]),
+          },
+        ]))
 
       const output = print(doc)
       expect(output).toContain('fragment UserFields on User @skip(if: $skip)')

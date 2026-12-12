@@ -20,7 +20,9 @@ function makeTSConfig(extra?: Record<string, any>) {
       // TS 7 has no baseUrl: `paths` targets resolve against the tsconfig
       // directory, so point straight at the repo's gazania entry.
       paths: {
-        gazania: [join(projectRoot, 'src', 'index.ts')],
+        gazania: [
+          join(projectRoot, 'src', 'index.ts'),
+        ],
       },
     },
     include: ['src'],
@@ -502,7 +504,9 @@ describe('extract: skipped calls', () => {
       [`${baseDir}/tsconfig.json`]: makeTSConfig(),
       [`${baseDir}/src/query.ts`]: `import { gazania } from 'gazania'\nconst doc = gazania.query('FailQuery').select($ => $.select([...missingPartial({})]))`,
     }
-    const { manifest, skipped } = await extractFrom(files, baseDir, { ignoreCategories: ['unresolved'] })
+    const { manifest, skipped } = await extractFrom(files, baseDir, {
+      ignoreCategories: ['unresolved'],
+    })
     expect(manifest.operations).not.toHaveProperty('FailQuery')
     expect(skipped).toHaveLength(1)
     expect(skipped[0]!.category).toBe('unresolved')
@@ -524,7 +528,9 @@ describe('extract: skipped calls', () => {
       [`${baseDir}/tsconfig.json`]: makeTSConfig(),
       [`${baseDir}/src/query.ts`]: `import { gazania } from 'gazania'\nconst doc = gazania.query('FailQuery').select($ => $.select([...missingPartial({})]))`,
     }
-    await expect(extractFrom(files, baseDir, { ignoreCategories: ['analysis'] }))
+    await expect(extractFrom(files, baseDir, {
+      ignoreCategories: ['analysis'],
+    }))
       .rejects
       .toThrow(ExtractionError)
   })
@@ -536,7 +542,9 @@ describe('extract: skipped calls', () => {
           target: 'esnext',
           moduleResolution: 'bundler',
           paths: {
-            gazania: [join(projectRoot, 'src', 'index.ts')],
+            gazania: [
+              join(projectRoot, 'src', 'index.ts'),
+            ],
           },
         },
         include: ['src', 'fragments'],
@@ -544,7 +552,9 @@ describe('extract: skipped calls', () => {
       [`${baseDir}/fragments/user.ts`]: `import { gazania } from 'gazania'\nexport const myPartial = gazania.partial('User').on('User').select($ => $.select(['id']))`,
       [`${baseDir}/src/query.ts`]: `import { myPartial } from '../fragments/user'\nimport { gazania } from 'gazania'\nconst doc = gazania.query('GetUser').select($ => $.select([...myPartial({})]))`,
     }
-    const { manifest, skipped } = await extractFrom(files, baseDir, { ignoreCategories: ['unresolved'] })
+    const { manifest, skipped } = await extractFrom(files, baseDir, {
+      ignoreCategories: ['unresolved'],
+    })
     expect(manifest.operations).not.toHaveProperty('GetUser')
     expect(skipped).toHaveLength(1)
     expect(skipped[0]!.reason).toMatch(/myPartial is not defined/)

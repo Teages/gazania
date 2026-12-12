@@ -26,11 +26,18 @@ To select fields from object types, use an object in the selection array with a 
 
 ```ts
 const usersQuery = gazania.query('GetUsers')
-  .select($ => $.select([{
-    users: $ => $.select(['id', 'name', 'email', {
-      friends: f => f.select(['id', 'name']),
-    }]),
-  }]))
+  .select($ => $.select([
+    {
+      users: $ => $.select([
+        'id',
+        'name',
+        'email',
+        {
+          friends: f => f.select(['id', 'name']),
+        }
+      ]),
+    }
+  ]))
 ```
 
 This produces:
@@ -65,9 +72,11 @@ Declare variables with `.vars()` and reference them in selections:
 ```ts
 const queryWithVars = gazania.query('HelloWithName')
   .vars({ name: 'String = "world"' })
-  .select(($, vars) => $.select([{
-    hello: $ => $.args({ name: vars.name }),
-  }]))
+  .select(($, vars) => $.select([
+    {
+      hello: $ => $.args({ name: vars.name }),
+    }
+  ]))
 ```
 
 This produces:
@@ -94,16 +103,18 @@ Pass arguments to fields with `.args()`:
 ```ts
 const sayingQuery = gazania.query('GetSaying')
   .vars({ id: 'Int!' })
-  .select(($, vars) => $.select([{
-    saying: $ => $.args({ id: vars.id }).select([
-      'id',
-      'content',
-      'category',
-      {
-        owner: o => o.select(['id', 'name']),
-      },
-    ]),
-  }]))
+  .select(($, vars) => $.select([
+    {
+      saying: $ => $.args({ id: vars.id }).select([
+        'id',
+        'content',
+        'category',
+        {
+          owner: o => o.select(['id', 'name']),
+        },
+      ]),
+    }
+  ]))
 ```
 
 Arguments can be:
@@ -118,12 +129,16 @@ Use `gazania.enum()` to create typed enum values for arguments:
 
 ```ts
 const sayingsQuery = gazania.query('GetSayings')
-  .select($ => $.select([{
-    sayings: $ => $.args({ category: gazania.enum('funny') }).select([
-      'id',
-      'content',
-    ]),
-  }]))
+  .select($ => $.select([
+    {
+      sayings: $ => $.args({
+        category: gazania.enum('funny')
+      }).select([
+        'id',
+        'content',
+      ]),
+    }
+  ]))
 ```
 
 ## Mutations
@@ -133,15 +148,17 @@ Mutations work exactly like queries, using `gazania.mutation()`:
 ```ts
 const addSaying = gazania.mutation('AddSaying')
   .vars({ ownerId: 'Int!', content: 'String!', category: 'CategoryEnum!' })
-  .select(($, vars) => $.select([{
-    addSaying: $ => $.args({
-      ownerId: vars.ownerId,
-      input: {
-        content: vars.content,
-        category: vars.category,
-      },
-    }).select(['id', 'content', 'category']),
-  }]))
+  .select(($, vars) => $.select([
+    {
+      addSaying: $ => $.args({
+        ownerId: vars.ownerId,
+        input: {
+          content: vars.content,
+          category: vars.category,
+        },
+      }).select(['id', 'content', 'category']),
+    }
+  ]))
 ```
 
 ## Subscriptions
@@ -151,9 +168,11 @@ Subscriptions also follow the same pattern, using `gazania.subscription()`:
 ```ts
 const countdown = gazania.subscription('Countdown')
   .vars({ from: 'Int!' })
-  .select(($, vars) => $.select([{
-    countdown: $ => $.args({ from: vars.from }),
-  }]))
+  .select(($, vars) => $.select([
+    {
+      countdown: $ => $.args({ from: vars.from }),
+    }
+  ]))
 ```
 
 ## Aliases
@@ -162,9 +181,11 @@ Use the `'alias: fieldName'` syntax to create field aliases:
 
 ```ts
 const aliasQuery = gazania.query('AliasQuery')
-  .select($ => $.select([{
-    'myHello: hello': $ => $.args({ name: 'test' }),
-  }]))
+  .select($ => $.select([
+    {
+      'myHello: hello': $ => $.args({ name: 'test' }),
+    }
+  ]))
 ```
 
 This produces:
@@ -183,9 +204,14 @@ Use `.directives()` on field dollars to add directives:
 
 ```ts
 const skipQuery = gazania.query('SkipQuery')
-  .select($ => $.select([{
-    hello: $ => $.directives(['@skip', { if: true }]),
-  }]))
+  .select($ => $.select([
+    {
+      hello: $ => $.directives([
+        '@skip',
+        { if: true }
+      ]),
+    }
+  ]))
 ```
 
 This produces:
@@ -202,7 +228,12 @@ Use `.directives()` on the operation builder for operation-level directives:
 
 ```ts
 const cachedQuery = gazania.query('CachedQuery')
-  .directives(() => [['@cached', { ttl: 60 }]])
+  .directives(() => [
+    [
+      '@cached',
+      { ttl: 60 }
+    ]
+  ])
   .select($ => $.select(['data']))
 ```
 
@@ -220,12 +251,17 @@ Use inline fragment syntax (`'... on TypeName'`) to handle union and interface t
 
 ```ts
 const allQuery = gazania.query('GetAll')
-  .select($ => $.select([{
-    all: $ => $.select(['__typename', {
-      '... on User': u => u.select(['id', 'name']),
-      '... on Saying': s => s.select(['id', 'content']),
-    }]),
-  }]))
+  .select($ => $.select([
+    {
+      all: $ => $.select([
+        '__typename',
+        {
+          '... on User': u => u.select(['id', 'name']),
+          '... on Saying': s => s.select(['id', 'content']),
+        }
+      ]),
+    }
+  ]))
 ```
 
 This produces:

@@ -50,7 +50,9 @@ export function createOperationBuilder(
         ? parseVariableDefinitions(varDefs)
         : [],
       directives: directivesFn
-        ? parseDirectives(directivesFn(varDefs ? createVariableProxy() : undefined))
+        ? parseDirectives(directivesFn(varDefs
+            ? createVariableProxy()
+            : undefined))
         : [],
       selectionSet: parseSelectionSet(selection, ctx, enumFn),
     })
@@ -131,9 +133,11 @@ if (import.meta.vitest) {
     it('handles vars chain', () => {
       const doc = createOperationBuilder('query', 'Test')
         .vars({ id: 'ID!' })
-        .select(($, vars) => $.select([{
-          user: $ => $.args({ id: vars.id }).select(['name']),
-        }]))
+        .select(($, vars) => $.select([
+          {
+            user: $ => $.args({ id: vars.id }).select(['name']),
+          },
+        ]))
       const output = print(doc)
       expect(output).toContain('$id: ID!')
       expect(output).toContain('user(id: $id)')
@@ -141,7 +145,12 @@ if (import.meta.vitest) {
 
     it('handles operation-level directives', () => {
       const doc = createOperationBuilder('query', 'Test')
-        .directives(() => [['@cached', { ttl: 60 }]])
+        .directives(() => [
+          [
+            '@cached',
+            { ttl: 60 },
+          ],
+        ])
         .select($ => $.select(['data']))
       expect(print(doc)).toContain('@cached(ttl: 60)')
     })

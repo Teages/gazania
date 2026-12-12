@@ -30,7 +30,9 @@ function makeTSConfig() {
       // TS 7 has no baseUrl: `paths` targets resolve against the tsconfig
       // directory, so point straight at the repo's gazania entry.
       paths: {
-        gazania: [join(projectRoot, 'src', 'index.ts')],
+        gazania: [
+          join(projectRoot, 'src', 'index.ts'),
+        ],
       },
     },
     include: ['src'],
@@ -39,7 +41,10 @@ function makeTSConfig() {
 
 /** VFS-backed extract() options for a fixture whose tsconfig sits at `baseDir`. */
 function projectOptions(files: Record<string, string>, baseDir: string) {
-  return { tsconfig: `${baseDir}/tsconfig.json`, fs: createTestingSystem(files) }
+  return {
+    tsconfig: `${baseDir}/tsconfig.json`,
+    fs: createTestingSystem(files),
+  }
 }
 
 describe('type-aware extract: re-export / barrel file', () => {
@@ -51,7 +56,11 @@ describe('type-aware extract: re-export / barrel file', () => {
       [`${baseDir}/src/barrel.ts`]: `export { gazania } from 'gazania'`,
       [`${baseDir}/src/consumer.ts`]: `import { gazania } from './barrel'\nconst doc = gazania.query('BarrelQuery').select($ => $.select(['id', 'name']))`,
     }
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, ...projectOptions(files, baseDir) })
+    const { manifest } = await extract({
+      dir: `${baseDir}/src`,
+      hash: sha256,
+      ...projectOptions(files, baseDir),
+    })
     expect(manifest.operations).toHaveProperty('BarrelQuery')
     expect(manifest.operations.BarrelQuery.body).toContain('query BarrelQuery')
     expect(manifest.operations.BarrelQuery.body).toContain('id')
@@ -65,7 +74,11 @@ describe('type-aware extract: re-export / barrel file', () => {
       [`${baseDir}/src/index.ts`]: `export { gazania } from './api'`,
       [`${baseDir}/src/consumer.ts`]: `import { gazania } from './index'\nconst doc = gazania.query('DeepBarrelQuery').select($ => $.select(['status']))`,
     }
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, ...projectOptions(files, baseDir) })
+    const { manifest } = await extract({
+      dir: `${baseDir}/src`,
+      hash: sha256,
+      ...projectOptions(files, baseDir),
+    })
     expect(manifest.operations).toHaveProperty('DeepBarrelQuery')
     expect(manifest.operations.DeepBarrelQuery.body).toContain('query DeepBarrelQuery')
     expect(manifest.operations.DeepBarrelQuery.body).toContain('status')
@@ -77,7 +90,11 @@ describe('type-aware extract: re-export / barrel file', () => {
       [`${baseDir}/src/barrel.ts`]: `export { gazania, createGazania } from 'gazania'`,
       [`${baseDir}/src/consumer.ts`]: `import { gazania } from './barrel'\nconst doc = gazania.query('BarrelExportQuery').select($ => $.select(['id']))`,
     }
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, ...projectOptions(files, baseDir) })
+    const { manifest } = await extract({
+      dir: `${baseDir}/src`,
+      hash: sha256,
+      ...projectOptions(files, baseDir),
+    })
     expect(manifest.operations).toHaveProperty('BarrelExportQuery')
   })
 })
@@ -90,7 +107,11 @@ describe('type-aware extract: aliased factory', () => {
       [`${baseDir}/tsconfig.json`]: makeTSConfig(),
       [`${baseDir}/src/query.ts`]: `import { createGazania } from 'gazania'\nconst g = createGazania('https://api.example.com/graphql')\nconst doc = g.query('FactoryQuery').select($ => $.select(['id', 'name']))`,
     }
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, ...projectOptions(files, baseDir) })
+    const { manifest } = await extract({
+      dir: `${baseDir}/src`,
+      hash: sha256,
+      ...projectOptions(files, baseDir),
+    })
     expect(manifest.operations).toHaveProperty('FactoryQuery')
     expect(manifest.operations.FactoryQuery.body).toContain('query FactoryQuery')
     expect(manifest.operations.FactoryQuery.body).toContain('id')
@@ -102,7 +123,11 @@ describe('type-aware extract: aliased factory', () => {
       [`${baseDir}/tsconfig.json`]: makeTSConfig(),
       [`${baseDir}/src/mutation.ts`]: `import { createGazania } from 'gazania'\nconst g = createGazania('https://api.example.com/graphql')\nconst doc = g.mutation('FactoryMutation')\n  .vars({ input: 'String!' })\n  .select(($, vars) => $.select([{ createUser: $ => $.args({ input: vars.input }).select(['id']) }]))`,
     }
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, ...projectOptions(files, baseDir) })
+    const { manifest } = await extract({
+      dir: `${baseDir}/src`,
+      hash: sha256,
+      ...projectOptions(files, baseDir),
+    })
     expect(manifest.operations).toHaveProperty('FactoryMutation')
     expect(manifest.operations.FactoryMutation.body).toContain('mutation FactoryMutation')
   })
@@ -112,7 +137,11 @@ describe('type-aware extract: aliased factory', () => {
       [`${baseDir}/tsconfig.json`]: makeTSConfig(),
       [`${baseDir}/src/frag.ts`]: `import { createGazania } from 'gazania'\nconst g = createGazania('https://api.example.com/graphql')\nconst doc = g.fragment('FactoryFragment').on('User').select($ => $.select(['id', 'email']))`,
     }
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, ...projectOptions(files, baseDir) })
+    const { manifest } = await extract({
+      dir: `${baseDir}/src`,
+      hash: sha256,
+      ...projectOptions(files, baseDir),
+    })
     expect(manifest.fragments).toHaveProperty('FactoryFragment')
     expect(manifest.fragments.FactoryFragment.body).toContain('fragment FactoryFragment on User')
   })
@@ -123,7 +152,11 @@ describe('type-aware extract: aliased factory', () => {
       [`${baseDir}/src/api.ts`]: `import { createGazania } from 'gazania'\nexport const gazania = createGazania('https://api.example.com/graphql')`,
       [`${baseDir}/src/query.ts`]: `import { gazania } from './api'\nconst doc = gazania.query('CrossFileFactoryQuery').select($ => $.select(['id']))`,
     }
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, ...projectOptions(files, baseDir) })
+    const { manifest } = await extract({
+      dir: `${baseDir}/src`,
+      hash: sha256,
+      ...projectOptions(files, baseDir),
+    })
     expect(manifest.operations).toHaveProperty('CrossFileFactoryQuery')
     expect(manifest.operations.CrossFileFactoryQuery.body).toContain('query CrossFileFactoryQuery')
   })
@@ -135,7 +168,11 @@ describe('type-aware extract: aliased factory', () => {
       [`${baseDir}/src/partials.ts`]: `import { gazania } from './api'\nexport const userFields = gazania.partial('FactoryUserFields')\n  .on('User')\n  .select($ => $.select(['id', 'name']))`,
       [`${baseDir}/src/query.ts`]: `import { gazania } from './api'\nimport { userFields } from './partials'\nconst doc = gazania.query('FactoryWithPartial')\n  .select($ => $.select([{\n    user: $ => $.select([...userFields({})]),\n  }]))`,
     }
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, ...projectOptions(files, baseDir) })
+    const { manifest } = await extract({
+      dir: `${baseDir}/src`,
+      hash: sha256,
+      ...projectOptions(files, baseDir),
+    })
     expect(manifest.operations).toHaveProperty('FactoryWithPartial')
     expect(manifest.operations.FactoryWithPartial.body).toContain('...FactoryUserFields')
     expect(manifest.operations.FactoryWithPartial.body).toContain('fragment FactoryUserFields on User')
@@ -150,7 +187,11 @@ describe('type-aware extract: namespace import', () => {
       [`${baseDir}/tsconfig.json`]: makeTSConfig(),
       [`${baseDir}/src/query.ts`]: `import * as G from 'gazania'\nconst doc = G.gazania.query('NsQuery').select($ => $.select(['id']))`,
     }
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, ...projectOptions(files, baseDir) })
+    const { manifest } = await extract({
+      dir: `${baseDir}/src`,
+      hash: sha256,
+      ...projectOptions(files, baseDir),
+    })
     expect(manifest.operations).toHaveProperty('NsQuery')
     expect(manifest.operations.NsQuery.body).toContain('query NsQuery')
     expect(manifest.operations.NsQuery.body).toContain('id')
@@ -161,7 +202,11 @@ describe('type-aware extract: namespace import', () => {
       [`${baseDir}/tsconfig.json`]: makeTSConfig(),
       [`${baseDir}/src/mutation.ts`]: `import * as G from 'gazania'\nconst doc = G.gazania.mutation('NsMutation')\n  .vars({ id: 'ID!' })\n  .select(($, vars) => $.select([{ deleteUser: $ => $.args({ id: vars.id }).select(['success']) }]))`,
     }
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, ...projectOptions(files, baseDir) })
+    const { manifest } = await extract({
+      dir: `${baseDir}/src`,
+      hash: sha256,
+      ...projectOptions(files, baseDir),
+    })
     expect(manifest.operations).toHaveProperty('NsMutation')
     expect(manifest.operations.NsMutation.body).toContain('mutation NsMutation')
   })
@@ -171,7 +216,11 @@ describe('type-aware extract: namespace import', () => {
       [`${baseDir}/tsconfig.json`]: makeTSConfig(),
       [`${baseDir}/src/frag.ts`]: `import * as G from 'gazania'\nconst doc = G.gazania.fragment('NsFragment').on('User').select($ => $.select(['name']))`,
     }
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, ...projectOptions(files, baseDir) })
+    const { manifest } = await extract({
+      dir: `${baseDir}/src`,
+      hash: sha256,
+      ...projectOptions(files, baseDir),
+    })
     expect(manifest.fragments).toHaveProperty('NsFragment')
     expect(manifest.fragments.NsFragment.body).toContain('fragment NsFragment on User')
   })
@@ -182,7 +231,11 @@ describe('type-aware extract: namespace import', () => {
       [`${baseDir}/src/partials.ts`]: `import * as G from 'gazania'\nexport const userFields = G.gazania.partial('NsUserFields')\n  .on('User')\n  .select($ => $.select(['id', 'email']))`,
       [`${baseDir}/src/query.ts`]: `import * as G from 'gazania'\nimport { userFields } from './partials'\nconst doc = G.gazania.query('NsPartialQuery')\n  .select($ => $.select([{\n    user: $ => $.select([...userFields({})]),\n  }]))`,
     }
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, ...projectOptions(files, baseDir) })
+    const { manifest } = await extract({
+      dir: `${baseDir}/src`,
+      hash: sha256,
+      ...projectOptions(files, baseDir),
+    })
     expect(manifest.operations).toHaveProperty('NsPartialQuery')
     expect(manifest.operations.NsPartialQuery.body).toContain('...NsUserFields')
     expect(manifest.operations.NsPartialQuery.body).toContain('fragment NsUserFields on User')
@@ -199,7 +252,11 @@ describe('type-aware extract: mixed patterns in a single project', () => {
       [`${baseDir}/src/factory.ts`]: `import { createGazania } from 'gazania'\nconst g = createGazania('https://api.example.com/graphql')\nconst FactoryQuery = g.query('FactoryQuery').select($ => $.select(['name']))`,
       [`${baseDir}/src/namespace.ts`]: `import * as NS from 'gazania'\nconst NsQuery = NS.gazania.query('NsQuery').select($ => $.select(['email']))`,
     }
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, ...projectOptions(files, baseDir) })
+    const { manifest } = await extract({
+      dir: `${baseDir}/src`,
+      hash: sha256,
+      ...projectOptions(files, baseDir),
+    })
     expect(manifest.operations).toHaveProperty('DirectQuery')
     expect(manifest.operations).toHaveProperty('FactoryQuery')
     expect(manifest.operations).toHaveProperty('NsQuery')
@@ -212,7 +269,11 @@ describe('type-aware extract: mixed patterns in a single project', () => {
       [`${baseDir}/src/index.ts`]: `export { gazania } from './api'`,
       [`${baseDir}/src/query.ts`]: `import { gazania } from './index'\nconst doc = gazania.query('BarrelFactoryQuery').select($ => $.select(['id', 'status']))`,
     }
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, ...projectOptions(files, baseDir) })
+    const { manifest } = await extract({
+      dir: `${baseDir}/src`,
+      hash: sha256,
+      ...projectOptions(files, baseDir),
+    })
     expect(manifest.operations).toHaveProperty('BarrelFactoryQuery')
     expect(manifest.operations.BarrelFactoryQuery.body).toContain('query BarrelFactoryQuery')
     expect(manifest.operations.BarrelFactoryQuery.body).toContain('status')
@@ -225,7 +286,11 @@ describe('type-aware extract: mixed patterns in a single project', () => {
       [`${baseDir}/src/consumer-factory.ts`]: `import { gazania } from './api'\nconst doc = gazania.query('MixedFactory').select($ => $.select(['id']))`,
       [`${baseDir}/src/consumer-ns.ts`]: `import * as G from 'gazania'\nconst doc = G.gazania.query('MixedNs').select($ => $.select(['name']))`,
     }
-    const { manifest } = await extract({ dir: `${baseDir}/src`, hash: sha256, ...projectOptions(files, baseDir) })
+    const { manifest } = await extract({
+      dir: `${baseDir}/src`,
+      hash: sha256,
+      ...projectOptions(files, baseDir),
+    })
     expect(manifest.operations).toHaveProperty('MixedFactory')
     expect(manifest.operations).toHaveProperty('MixedNs')
   })
@@ -241,7 +306,12 @@ describe('type-aware extract: error handling', () => {
 
   it('throws an error when tsconfig is undefined', async () => {
     await expect(
-      extract({ dir: 'src', hash: sha256, tsconfig: undefined as any, fs: {} as any }),
+      extract({
+        dir: 'src',
+        hash: sha256,
+        tsconfig: undefined as any,
+        fs: {} as any,
+      }),
     ).rejects.toThrow(/tsconfig is required/)
   })
 })

@@ -64,7 +64,10 @@ if (import.meta.vitest) {
       const frag = {
         kind: Kind.FRAGMENT_DEFINITION,
         name: { kind: Kind.NAME, value: 'UserFields' },
-        typeCondition: { kind: Kind.NAMED_TYPE, name: { kind: Kind.NAME, value: 'User' } },
+        typeCondition: {
+          kind: Kind.NAMED_TYPE,
+          name: { kind: Kind.NAME, value: 'User' },
+        },
         selectionSet: { kind: Kind.SELECTION_SET, selections: [] },
       } as any
       ctx.pushDefinition(frag)

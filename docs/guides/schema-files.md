@@ -60,9 +60,11 @@ const gazania = createGazania({} as Schema)
 
 const GetUser = gazania.query('GetUser')
   .vars({ id: 'ID!' })
-  .select(($, vars) => $.select([{
-    user: $ => $.args({ id: vars.id }).select(['id', 'name', 'status']),
-  }]))
+  .select(($, vars) => $.select([
+    {
+      user: $ => $.args({ id: vars.id }).select(['id', 'name', 'status']),
+    }
+  ]))
 ```
 
 Everything else works as with a generated schema file: selections are checked against the SDL, results and variables are inferred from it, and enums are exported from the same module:

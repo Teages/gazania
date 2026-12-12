@@ -53,13 +53,23 @@ describe('transformSchema', () => {
     const { text, mappings } = transformSchema(SIMPLE_SDL)
 
     expect(mappings).toEqual([
-      [0, text.length, 0, SIMPLE_SDL.length, spanMapKind.Atom, spanMapFeature.All],
+      [
+        0,
+        text.length,
+        0,
+        SIMPLE_SDL.length,
+        spanMapKind.Atom,
+        spanMapFeature.All,
+      ],
     ])
   })
 
   it('applies the scalars option', () => {
     const { text } = transformSchema('scalar Date\ntype Query { now: Date }\n', {
-      scalars: { Date: 'string', JSON: { input: 'unknown', output: 'unknown' } },
+      scalars: {
+        Date: 'string',
+        JSON: { input: 'unknown', output: 'unknown' },
+      },
     })
 
     expect(text).toContain(`type Scalar_Date = ScalarType<'Date', string, string>`)

@@ -38,7 +38,12 @@ if (import.meta.vitest) {
     })
 
     it('parses a directive with args', () => {
-      const nodes = parseDirectives([['@skip', { if: true }]])
+      const nodes = parseDirectives([
+        [
+          '@skip',
+          { if: true },
+        ],
+      ])
       expect(nodes).toHaveLength(1)
       expect(nodes[0].name.value).toBe('skip')
       expect(nodes[0].arguments).toHaveLength(1)
@@ -46,8 +51,14 @@ if (import.meta.vitest) {
 
     it('parses multiple directives', () => {
       const nodes = parseDirectives([
-        ['@skip', { if: true }],
-        ['@include', { if: false }],
+        [
+          '@skip',
+          { if: true },
+        ],
+        [
+          '@include',
+          { if: false },
+        ],
       ])
       expect(nodes).toHaveLength(2)
       expect(nodes[0].name.value).toBe('skip')

@@ -43,7 +43,12 @@ describe('content mapper extraction (vize via tsconfig contentMappers)', { timeo
       },
     },
     include: ['src'],
-    contentMappers: [{ package: 'vize', extensions: ['.vue'] }],
+    contentMappers: [
+      {
+        package: 'vize',
+        extensions: ['.vue'],
+      },
+    ],
   }))
   // Partial defined inside a Vue SFC, consumed by a plain .ts query file.
   // A plain (non-setup) script block keeps the declaration at module scope,

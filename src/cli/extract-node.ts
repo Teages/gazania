@@ -65,7 +65,9 @@ export const nodeFileSystem: ExtractSystem = {
             let isDirectory = entry.isDirectory()
             if (entry.isSymbolicLink()) {
               try {
-                const targetPath = dir.endsWith('/') ? `${dir}${entry.name}` : `${dir}/${entry.name}`
+                const targetPath = dir.endsWith('/')
+                  ? `${dir}${entry.name}`
+                  : `${dir}/${entry.name}`
                 const target = statSync(targetPath)
                 isFile = target.isFile()
                 isDirectory = target.isDirectory()
@@ -103,7 +105,9 @@ export const nodeFileSystem: ExtractSystem = {
       },
     })
   },
-  resolvePath: path => (isRootedPath(path) ? normalizePath(path) : normalizePath(resolve(process.cwd(), path))),
+  resolvePath: path => (isRootedPath(path)
+    ? normalizePath(path)
+    : normalizePath(resolve(process.cwd(), path))),
   getCurrentDirectory: () => normalizePath(process.cwd()),
   directoryExists: (path) => {
     try {
@@ -117,7 +121,9 @@ export const nodeFileSystem: ExtractSystem = {
     try {
       return readdirSync(path, { withFileTypes: true })
         .filter(entry => entry.isDirectory())
-        .map(entry => (path.endsWith('/') ? `${path}${entry.name}` : `${path}/${entry.name}`))
+        .map(entry => (path.endsWith('/')
+          ? `${path}${entry.name}`
+          : `${path}/${entry.name}`))
     }
     catch (e) {
       if (e instanceof Error) {

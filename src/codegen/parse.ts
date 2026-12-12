@@ -154,8 +154,12 @@ export class SchemaData {
         if (override !== undefined) {
           this.scalarTypes[name] = {
             name,
-            input: typeof override === 'string' ? override : override.input,
-            output: typeof override === 'string' ? override : override.output,
+            input: typeof override === 'string'
+              ? override
+              : override.input,
+            output: typeof override === 'string'
+              ? override
+              : override.output,
           }
         }
         else {
@@ -184,9 +188,18 @@ function parseScalarNode(
 ): ScalarTypeData {
   const name = parseName(def.name)
   const option = scalars[name] ?? 'unknown'
-  const input = typeof option === 'string' ? option : option.input
-  const output = typeof option === 'string' ? option : option.output
-  return { name, input, output, description: getDescription(def.description) }
+  const input = typeof option === 'string'
+    ? option
+    : option.input
+  const output = typeof option === 'string'
+    ? option
+    : option.output
+  return {
+    name,
+    input,
+    output,
+    description: getDescription(def.description),
+  }
 }
 
 function parseInputObjectNode(def: InputObjectTypeDefinitionNode): InputObjectData {
@@ -200,7 +213,11 @@ function parseInputObjectNode(def: InputObjectTypeDefinitionNode): InputObjectDa
       deprecationReason: getDeprecationReason(field.directives),
     })
   }
-  return { name, description: getDescription(def.description), args }
+  return {
+    name,
+    description: getDescription(def.description),
+    args,
+  }
 }
 
 function parseInterfaceNode(def: InterfaceTypeDefinitionNode): InterfaceObjectData {
@@ -416,7 +433,9 @@ if (import.meta.vitest) {
 
     it('respects custom scalar mappings', () => {
       const sdl = `scalar DateTime\ntype Query { now: DateTime }`
-      const data = parseSchema(sdl, { scalars: { DateTime: 'string' } })
+      const data = parseSchema(sdl, {
+        scalars: { DateTime: 'string' },
+      })
       expect(data.scalarTypes.DateTime!.input).toBe('string')
       expect(data.scalarTypes.DateTime!.output).toBe('string')
     })
@@ -424,7 +443,9 @@ if (import.meta.vitest) {
     it('supports distinct input/output scalar types', () => {
       const sdl = `scalar Upload\ntype Query { file: Upload }`
       const data = parseSchema(sdl, {
-        scalars: { Upload: { input: 'File', output: 'string' } },
+        scalars: {
+          Upload: { input: 'File', output: 'string' },
+        },
       })
       expect(data.scalarTypes.Upload!.input).toBe('File')
       expect(data.scalarTypes.Upload!.output).toBe('string')

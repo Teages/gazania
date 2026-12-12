@@ -78,9 +78,13 @@ function absolutizePaths(options: object, configPath: string): object {
   if (!opts.paths) {
     return options
   }
-  const configDir = configPath.includes('/') ? configPath.slice(0, configPath.lastIndexOf('/')) : '.'
+  const configDir = configPath.includes('/')
+    ? configPath.slice(0, configPath.lastIndexOf('/'))
+    : '.'
   const pathsBase = opts.pathsBasePath ?? configDir
-  const baseDir = pathsBase.endsWith('/') ? pathsBase : `${pathsBase}/`
+  const baseDir = pathsBase.endsWith('/')
+    ? pathsBase
+    : `${pathsBase}/`
   const absolutize = (target: string): string => {
     if (target.startsWith('/') || /^[a-z]+:/i.test(target)) {
       return target
@@ -95,7 +99,10 @@ function absolutizePaths(options: object, configPath: string): object {
 }
 
 function formatDiagnostic(error: { text: string, messageChain?: readonly { text: string }[] }): string {
-  return [error.text, ...(error.messageChain ?? []).map(c => c.text)].join('\n')
+  return [
+    error.text,
+    ...(error.messageChain ?? []).map(c => c.text),
+  ].join('\n')
 }
 
 /** Strip `| undefined` / `| null` members from a union type. */
@@ -137,13 +144,17 @@ function adaptChecker(checker: NativeChecker): ExtractChecker {
           ? checker.getTypeOfSymbolAtLocation(toNative(symbol), toNative(location))
           : checker.getTypeOfSymbol(symbol),
       )
-      return propType.isStringLiteralType() ? propType.value : null
+      return propType.isStringLiteralType()
+        ? propType.value
+        : null
     },
   }
 }
 
 function nativeNodeStart(node: NativeNode): number {
-  return typeof node.getStart === 'function' ? node.getStart() : node.pos ?? 0
+  return typeof node.getStart === 'function'
+    ? node.getStart()
+    : node.pos ?? 0
 }
 
 interface RangedEstreeNode {
@@ -239,13 +250,17 @@ export class NativeDriver implements CompilerDriver {
         // immediate files cheaply. For minimal ExtractFS implementations
         // without getDirectories, omit depth so nested paths surface child
         // directories while skipping node_modules/.git.
-        const prefix = dir.endsWith('/') ? dir : `${dir}/`
+        const prefix = dir.endsWith('/')
+          ? dir
+          : `${dir}/`
         const files = new Set<string>()
         const directories = new Set<string>()
         const hasGetDirectories = typeof system.getDirectories === 'function'
         if (hasGetDirectories) {
           for (const child of system.getDirectories!(dir)) {
-            const rel = child.startsWith(prefix) ? child.slice(prefix.length) : child
+            const rel = child.startsWith(prefix)
+              ? child.slice(prefix.length)
+              : child
             if (rel && !rel.includes('/')) {
               directories.add(rel)
             }
@@ -255,7 +270,9 @@ export class NativeDriver implements CompilerDriver {
           ? system.readDirectory(dir, undefined, undefined, undefined, 1)
           : system.readDirectory(dir, undefined, ['node_modules', '.git'])
         for (const listed of entries) {
-          const entry = listed.startsWith(prefix) ? listed.slice(prefix.length) : listed
+          const entry = listed.startsWith(prefix)
+            ? listed.slice(prefix.length)
+            : listed
           if (!entry) {
             continue
           }
@@ -267,7 +284,11 @@ export class NativeDriver implements CompilerDriver {
             directories.add(entry.slice(0, slash))
           }
         }
-        return { files: [...files], directories: [...directories], symlinks: undefined }
+        return {
+          files: [...files],
+          directories: [...directories],
+          symlinks: undefined,
+        }
       },
       realpath: sentinels.identity,
       stat: sentinels.fakeStat,
@@ -329,11 +350,16 @@ export class NativeDriver implements CompilerDriver {
       this.snapshot = undefined
     }
     const api = this.ensureApi()
-    const configPath = system.resolvePath ? system.resolvePath(tsconfigPath) : tsconfigPath
+    const configPath = system.resolvePath
+      ? system.resolvePath(tsconfigPath)
+      : tsconfigPath
     const configFile = api.readConfigFile(configPath)
     if (configFile.error !== undefined) {
       const error = configFile.error
-      const message = [error.text, ...(error.messageChain ?? []).map(c => c.text)].join('\n')
+      const message = [
+        error.text,
+        ...(error.messageChain ?? []).map(c => c.text),
+      ].join('\n')
       throw new Error(`Failed to read tsconfig at "${configPath}": ${message}`)
     }
     const parsed = api.parseJsonConfigFileContent(configFile.config, { configFileName: configPath })
@@ -350,13 +376,17 @@ export class NativeDriver implements CompilerDriver {
     // before falling back to the unextended config JSON.
     const rawConfig = (parsed.raw ?? configFile.config) as { contentMappers?: Array<{ extensions?: readonly string[] }> }
     const mapperEntries = rawConfig.contentMappers ?? []
-    this.mapperExtensions = [...new Set(mapperEntries.flatMap(entry => entry.extensions ?? []))]
+    this.mapperExtensions = [
+      ...new Set(mapperEntries.flatMap(entry => entry.extensions ?? [])),
+    ]
     this.configPath = configPath
     return {
       fileNames: parsed.fileNames,
       options: absolutizePaths(parsed.options, configPath),
       raw: parsed,
-      contentMapperExtensions: this.mapperExtensions.length > 0 ? this.mapperExtensions : undefined,
+      contentMapperExtensions: this.mapperExtensions.length > 0
+        ? this.mapperExtensions
+        : undefined,
     }
   }
 
@@ -368,18 +398,28 @@ export class NativeDriver implements CompilerDriver {
       readFile: path => fs.readFile(path),
       readDirectory: (path, extensions, excludes, includes, depth) =>
         fs.readDirectory(path, extensions, excludes, includes, depth),
-      fileExists: path => (typeof fs.fileExists === 'function' ? fs.fileExists(path) : fs.readFile(path) !== undefined),
+      fileExists: path => (typeof fs.fileExists === 'function'
+        ? fs.fileExists(path)
+        : fs.readFile(path) !== undefined),
       ...(typeof maybeSystem.resolvePath === 'function'
-        ? { resolvePath: (path: string) => maybeSystem.resolvePath!(path) }
+        ? {
+            resolvePath: (path: string) => maybeSystem.resolvePath!(path),
+          }
         : {}),
       ...(typeof maybeSystem.getCurrentDirectory === 'function'
-        ? { getCurrentDirectory: () => maybeSystem.getCurrentDirectory!() }
+        ? {
+            getCurrentDirectory: () => maybeSystem.getCurrentDirectory!(),
+          }
         : {}),
       ...(typeof maybeSystem.directoryExists === 'function'
-        ? { directoryExists: (path: string) => maybeSystem.directoryExists!(path) }
+        ? {
+            directoryExists: (path: string) => maybeSystem.directoryExists!(path),
+          }
         : {}),
       ...(typeof maybeSystem.getDirectories === 'function'
-        ? { getDirectories: (path: string) => maybeSystem.getDirectories!(path) }
+        ? {
+            getDirectories: (path: string) => maybeSystem.getDirectories!(path),
+          }
         : {}),
     }
   }
@@ -456,10 +496,12 @@ export class NativeDriver implements CompilerDriver {
     const updated = this.mapperMode
       ? snapshot
       : snapshot.update({
-          createPrograms: [{
-            rootFiles: [...parsed.fileNames],
-            compilerOptions: parsed.options,
-          }],
+          createPrograms: [
+            {
+              rootFiles: [...parsed.fileNames],
+              compilerOptions: parsed.options,
+            },
+          ],
         })
     if (updated !== snapshot) {
       try {
@@ -473,7 +515,9 @@ export class NativeDriver implements CompilerDriver {
     }
     this.snapshot = updated
     const project = updated.getProjects()[0]
-    const program = project ? updated.getProgram(project.id) : undefined
+    const program = project
+      ? updated.getProgram(project.id)
+      : undefined
     if (!project || !program) {
       throw new Error('Failed to create a native TypeScript program for extraction.')
     }
@@ -515,7 +559,9 @@ export class NativeDriver implements CompilerDriver {
         return false
       }
       const dot = filePath.lastIndexOf('.')
-      const ext = dot === -1 ? '' : filePath.slice(dot)
+      const ext = dot === -1
+        ? ''
+        : filePath.slice(dot)
       return this.mapperExtensions.includes(ext)
     }
 
@@ -529,7 +575,9 @@ export class NativeDriver implements CompilerDriver {
           return undefined
         }
         const sourceFile = toNative<NativeSourceFile | undefined>(program.getSourceFile(filePath))
-        return typeof sourceFile?.text === 'string' ? sourceFile.text : undefined
+        return typeof sourceFile?.text === 'string'
+          ? sourceFile.text
+          : undefined
       },
       getSpanMapper: (filePath) => {
         if (!isMappedSource(filePath)) {
@@ -567,7 +615,9 @@ export class NativeDriver implements CompilerDriver {
             throw error
           }
         }
-        const nodeMap = sourceFile ? buildPositionNodeMap(ast, sourceFile) : undefined
+        const nodeMap = sourceFile
+          ? buildPositionNodeMap(ast, sourceFile)
+          : undefined
         return { ast, nodeMap }
       },
       dispose: () => {

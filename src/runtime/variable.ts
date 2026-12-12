@@ -43,9 +43,15 @@ export function parseVariableDefinitions(
 function splitDefault(def: string): [type: string, defaultValue: string | undefined] {
   const eqIndex = def.indexOf('=')
   if (eqIndex === -1) {
-    return [def.trim(), undefined]
+    return [
+      def.trim(),
+      undefined,
+    ]
   }
-  return [def.slice(0, eqIndex).trim(), def.slice(eqIndex + 1).trim()]
+  return [
+    def.slice(0, eqIndex).trim(),
+    def.slice(eqIndex + 1).trim(),
+  ]
 }
 
 if (import.meta.vitest) {

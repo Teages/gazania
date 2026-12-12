@@ -167,7 +167,9 @@ export function createContentMapperServer(options: ContentMapperServerOptions): 
       options.output.write(frame, onSettled)
     }
     catch (error) {
-      onSettled(error instanceof Error ? error : new Error(errorMessage(error)))
+      onSettled(error instanceof Error
+        ? error
+        : new Error(errorMessage(error)))
     }
   }
 
@@ -183,7 +185,11 @@ export function createContentMapperServer(options: ContentMapperServerOptions): 
     if (id === undefined) {
       return
     }
-    write({ jsonrpc: '2.0', id, error: { code, message } })
+    write({
+      jsonrpc: '2.0',
+      id,
+      error: { code, message },
+    })
   }
 
   function initialize(params: InitializeParams | undefined): InitializeResult {
@@ -211,7 +217,9 @@ export function createContentMapperServer(options: ContentMapperServerOptions): 
   function openProject(params: OpenProjectParams): OpenProjectResult {
     const { options: rawOptions, diagnostics } = normalizeProjectOptions(params.options)
     projects.set(params.projectHandle, { options: rawOptions })
-    return diagnostics.length > 0 ? { optionDiagnostics: diagnostics } : {}
+    return diagnostics.length > 0
+      ? { optionDiagnostics: diagnostics }
+      : {}
   }
 
   function transform(params: TransformParams): TransformResult {
@@ -227,7 +235,9 @@ export function createContentMapperServer(options: ContentMapperServerOptions): 
       text,
       extension: '.ts',
       mappings: encodedMappings,
-      ...(encodedDiagnostics.length > 0 ? { diagnostics: encodedDiagnostics } : {}),
+      ...(encodedDiagnostics.length > 0
+        ? { diagnostics: encodedDiagnostics }
+        : {}),
     }
   }
 
@@ -313,8 +323,12 @@ export function createContentMapperServer(options: ContentMapperServerOptions): 
     if (disposed) {
       return
     }
-    const buffer = typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk
-    pending = pending.length === 0 ? buffer : Buffer.concat([pending, buffer])
+    const buffer = typeof chunk === 'string'
+      ? Buffer.from(chunk, 'utf8')
+      : chunk
+    pending = pending.length === 0
+      ? buffer
+      : Buffer.concat([pending, buffer])
     try {
       read()
     }
@@ -393,7 +407,9 @@ export function normalizeProjectOptions(
   if (typeof raw !== 'object' || Array.isArray(raw)) {
     return {
       options: {},
-      diagnostics: [{ path: [], messageText: 'Gazania content mapper options must be an object.', code: DiagnosticCode.InvalidOption }],
+      diagnostics: [
+        { path: [], messageText: 'Gazania content mapper options must be an object.', code: DiagnosticCode.InvalidOption },
+      ],
     }
   }
 
@@ -529,12 +545,30 @@ function encodeSpanMappingUtf8(mapping: SpanMapping, virtualText: string, origin
   const virtualSpan = utf16SpanToUtf8(virtualText, virtualStart, virtualLength)
   const originalSpan = utf16SpanToUtf8(originalText, originalStart, originalLength)
   if (features !== undefined) {
-    return [virtualSpan.start, virtualSpan.length, originalSpan.start, originalSpan.length, kind, features]
+    return [
+      virtualSpan.start,
+      virtualSpan.length,
+      originalSpan.start,
+      originalSpan.length,
+      kind,
+      features,
+    ]
   }
   if (kind !== undefined) {
-    return [virtualSpan.start, virtualSpan.length, originalSpan.start, originalSpan.length, kind]
+    return [
+      virtualSpan.start,
+      virtualSpan.length,
+      originalSpan.start,
+      originalSpan.length,
+      kind,
+    ]
   }
-  return [virtualSpan.start, virtualSpan.length, originalSpan.start, originalSpan.length]
+  return [
+    virtualSpan.start,
+    virtualSpan.length,
+    originalSpan.start,
+    originalSpan.length,
+  ]
 }
 
 function encodeDiagnosticUtf8(diagnostic: MapperDiagnostic, originalText: string): MapperDiagnostic {
@@ -564,11 +598,15 @@ function contentLengthOf(header: string): number | null {
       continue
     }
     const value = Number(line.slice(separator + 1).trim())
-    return Number.isInteger(value) && value >= 0 ? value : null
+    return Number.isInteger(value) && value >= 0
+      ? value
+      : null
   }
   return null
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return error instanceof Error
+    ? error.message
+    : String(error)
 }

@@ -76,18 +76,22 @@ export function parseFile(filePath: string, options?: ParseFileOptions, host?: E
       })
     }
 
-    return [{
-      code,
-      ast,
-      nodeMap,
-      ...(mappedSource !== undefined
-        ? {
-            isMapped: true,
-            originalCode: rawCode,
-            ...(spanMapper ? { spanMapper } : {}),
-          }
-        : {}),
-    }]
+    return [
+      {
+        code,
+        ast,
+        nodeMap,
+        ...(mappedSource !== undefined
+          ? {
+              isMapped: true,
+              originalCode: rawCode,
+              ...(spanMapper
+                ? { spanMapper }
+                : {}),
+            }
+          : {}),
+      },
+    ]
   }
   catch {
     debugLog(filePath, 'parse failed', options)
@@ -107,7 +111,10 @@ export function findFiles(
 ): string[] {
   const extensions = pattern !== undefined
     ? parseExtensions(pattern, extraExtensions)
-    : new Set([...DEFAULT_EXTENSIONS, ...(extraExtensions ?? [])])
+    : new Set([
+        ...DEFAULT_EXTENSIONS,
+        ...(extraExtensions ?? []),
+      ])
   return host.readDirectory(dir, Array.from(extensions), ['**/node_modules/**', '**/.git/**'], [] as readonly string[])
 }
 
@@ -126,7 +133,10 @@ export function offsetToLineColumn(code: string, offset: number): { line: number
 function parseExtensions(pattern: string, extraExtensions?: readonly string[]): Set<string> {
   const match = /\.\{([^}]+)\}$/.exec(pattern) || /\.(\w+)$/.exec(pattern)
   if (!match) {
-    return new Set([...DEFAULT_EXTENSIONS, ...(extraExtensions ?? [])])
+    return new Set([
+      ...DEFAULT_EXTENSIONS,
+      ...(extraExtensions ?? []),
+    ])
   }
   const exts = match[1]!.split(',').map(e => `.${e.trim()}`)
   return new Set(exts)

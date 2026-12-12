@@ -13,7 +13,10 @@ const SDL = 'type Query {\n  hello: String\n}\n'
 
 function frame(message: unknown): Buffer {
   const body = JSON.stringify(message)
-  return Buffer.concat([Buffer.from(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n`), Buffer.from(body)])
+  return Buffer.concat([
+    Buffer.from(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n`),
+    Buffer.from(body),
+  ])
 }
 
 interface Harness {
@@ -73,7 +76,14 @@ describe('content mapper server', () => {
 
   it('negotiates the protocol on initialize', async () => {
     harness = createHarness()
-    harness.send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { positionEncodings: ['utf-8', 'utf-16'] } })
+    harness.send({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        positionEncodings: ['utf-8', 'utf-16'],
+      },
+    })
 
     expect(await harness.next()).toEqual({
       jsonrpc: '2.0',
@@ -88,7 +98,12 @@ describe('content mapper server', () => {
 
   it('transforms a .graphqls file into a schema module', async () => {
     harness = createHarness()
-    harness.send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} })
+    harness.send({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {},
+    })
     await harness.next()
     harness.send({
       jsonrpc: '2.0',
@@ -114,7 +129,16 @@ describe('content mapper server', () => {
     expect(result.text).toContain('export type Schema = DefineSchema<{')
     expect(result.text).toContain(`Query: Type_Query`)
     expect(result.diagnostics).toBeUndefined()
-    expect(result.mappings).toEqual([[0, result.text.length, 0, SDL.length, 1, 1048575]])
+    expect(result.mappings).toEqual([
+      [
+        0,
+        result.text.length,
+        0,
+        SDL.length,
+        1,
+        1048575,
+      ],
+    ])
   })
 
   it('forwards tsconfig mapper options to the transform', async () => {
@@ -126,7 +150,9 @@ describe('content mapper server', () => {
       params: {
         configFileName: '/tmp/tsconfig.json',
         projectHandle: 'p',
-        options: { scalars: { Date: 'string' } },
+        options: {
+          scalars: { Date: 'string' },
+        },
       },
     })
     expect((await harness.next()).result).toEqual({})
@@ -151,7 +177,11 @@ describe('content mapper server', () => {
         configFileName: '/tmp/tsconfig.json',
         projectHandle: 'p',
         options: {
-          scalars: { Date: 1, Empty: '   ', Custom: { input: 'string', output: '', extra: true } },
+          scalars: {
+            Date: 1,
+            Empty: '   ',
+            Custom: { input: 'string', output: '', extra: true },
+          },
           typo: true,
         },
       },
@@ -169,7 +199,14 @@ describe('content mapper server', () => {
 
   it('negotiates utf-8 positionEncoding and encodes diagnostic and mapping offsets in bytes', async () => {
     harness = createHarness()
-    harness.send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { positionEncodings: ['utf-8'] } })
+    harness.send({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        positionEncodings: ['utf-8'],
+      },
+    })
     expect((await harness.next()).result.positionEncoding).toBe('utf-8')
 
     // Multi-byte UTF-8 prefix (`"""中文🚀"""`) shifts byte offset relative to UTF-16 code units.
@@ -221,7 +258,14 @@ describe('content mapper server', () => {
 
   it('rejects initialize when host offers no supported positionEncoding', async () => {
     harness = createHarness()
-    harness.send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { positionEncodings: ['utf-32'] } })
+    harness.send({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        positionEncodings: ['utf-32'],
+      },
+    })
 
     const response = await harness.next()
     expect(response.id).toBe(1)
@@ -234,7 +278,12 @@ describe('content mapper server', () => {
     harness.send({ jsonrpc: '2.0', method: 'initialized', params: {} })
     harness.send({ jsonrpc: '2.0', method: 'unknownNotification' })
     // Follow up with a real request; the first response must belong to id=42.
-    harness.send({ jsonrpc: '2.0', id: 42, method: 'initialize', params: {} })
+    harness.send({
+      jsonrpc: '2.0',
+      id: 42,
+      method: 'initialize',
+      params: {},
+    })
 
     const response = await harness.next()
     expect(response.id).toBe(42)
@@ -262,10 +311,21 @@ describe('content mapper server', () => {
       jsonrpc: '2.0',
       id: 1,
       method: 'openProject',
-      params: { configFileName: '/tmp/tsconfig.json', projectHandle: 'p', options: { scalars: { Date: 'string' } } },
+      params: {
+        configFileName: '/tmp/tsconfig.json',
+        projectHandle: 'p',
+        options: {
+          scalars: { Date: 'string' },
+        },
+      },
     })
     await harness.next()
-    harness.send({ jsonrpc: '2.0', id: 2, method: 'closeProject', params: { projectHandle: 'p' } })
+    harness.send({
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'closeProject',
+      params: { projectHandle: 'p' },
+    })
     expect((await harness.next()).result).toBeNull()
 
     harness.send({
@@ -279,7 +339,12 @@ describe('content mapper server', () => {
 
   it('reassembles requests split across chunks', async () => {
     harness = createHarness()
-    const request = frame({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} })
+    const request = frame({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {},
+    })
     harness.sendRaw(request.subarray(0, 12))
     harness.sendRaw(request.subarray(12, 40))
     harness.sendRaw(request.subarray(40))
@@ -328,7 +393,12 @@ describe('content mapper server', () => {
       resolveClosed = resolve
     })
     const onClose2 = vi.fn(() => resolveClosed())
-    const server2 = createContentMapperServer({ input: input2, output, onError: onError2, onClose: onClose2 })
+    const server2 = createContentMapperServer({
+      input: input2,
+      output,
+      onError: onError2,
+      onClose: onClose2,
+    })
     expect(output.listenerCount('error')).toBe(1)
 
     input2.end()
@@ -358,8 +428,18 @@ describe('content mapper server', () => {
     })
     const onClose = vi.fn(() => resolveClosed())
 
-    createContentMapperServer({ input, output: failingOutput, onError, onClose })
-    input.write(frame({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }))
+    createContentMapperServer({
+      input,
+      output: failingOutput,
+      onError,
+      onClose,
+    })
+    input.write(frame({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {},
+    }))
     input.end()
     await new Promise(resolve => setImmediate(resolve))
 
@@ -386,7 +466,12 @@ describe('content mapper server', () => {
     const input2 = new PassThrough()
     const onError2 = vi.fn()
     const server2 = createContentMapperServer({ input: input2, output: failingOutput2, onError: onError2 })
-    input2.write(frame({ jsonrpc: '2.0', id: 2, method: 'initialize', params: {} }))
+    input2.write(frame({
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'initialize',
+      params: {},
+    }))
     await new Promise(resolve => setImmediate(resolve))
     server2.dispose()
 
@@ -415,8 +500,18 @@ describe('content mapper server', () => {
     })
     const onClose3 = vi.fn(() => resolveClosed3())
 
-    createContentMapperServer({ input: input3, output: slowOutput, onError: onError3, onClose: onClose3 })
-    input3.write(frame({ jsonrpc: '2.0', id: 3, method: 'initialize', params: {} }))
+    createContentMapperServer({
+      input: input3,
+      output: slowOutput,
+      onError: onError3,
+      onClose: onClose3,
+    })
+    input3.write(frame({
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'initialize',
+      params: {},
+    }))
     input3.end()
     await new Promise(resolve => setImmediate(resolve))
 
@@ -451,11 +546,17 @@ describe('normalizeProjectOptions', () => {
 
   it('accepts string and { input, output } scalars', () => {
     const { options, diagnostics } = normalizeProjectOptions({
-      scalars: { Date: 'string', JSON: { input: 'unknown', output: 'unknown' } },
+      scalars: {
+        Date: 'string',
+        JSON: { input: 'unknown', output: 'unknown' },
+      },
     })
 
     expect(diagnostics).toEqual([])
-    expect(options.scalars).toEqual({ Date: 'string', JSON: { input: 'unknown', output: 'unknown' } })
+    expect(options.scalars).toEqual({
+      Date: 'string',
+      JSON: { input: 'unknown', output: 'unknown' },
+    })
   })
 
   it('keeps valid scalars while reporting invalid siblings', () => {

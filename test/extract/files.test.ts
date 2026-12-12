@@ -26,7 +26,14 @@ describe('mapped block without spanMapper', () => {
     const virtualCode = '\n\n\n\nimport { gazania } from \'gazania\'\nconst q = gazania.query(\'Q\').select($ => $.select([\'id\']))\n'
     const ast = parseSource(virtualCode, { filePath: 'App.vue', jsx: true })
     const result = processFileStatic(
-      [{ code: virtualCode, ast, isMapped: true, originalCode: '<script>...</script>' }],
+      [
+        {
+          code: virtualCode,
+          ast,
+          isMapped: true,
+          originalCode: '<script>...</script>',
+        },
+      ],
       '/src/App.vue',
       new Map(),
       ['gazania'],

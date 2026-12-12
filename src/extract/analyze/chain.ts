@@ -319,7 +319,9 @@ export function analyzeBuilderChain(
     name: name ?? '',
     typeName,
     variableDefs,
-    directives: directives.length > 0 ? directives : undefined,
+    directives: directives.length > 0
+      ? directives
+      : undefined,
     schemaHash,
     selectCallback,
     callbackParams,
@@ -346,7 +348,9 @@ if (import.meta.vitest) {
   async function _getLastExpression(code: string) {
     const ast = await parseCode(code)
     const last = ast.body[ast.body.length - 1]
-    return last.type === 'ExpressionStatement' ? last.expression : last.declarations?.[0]?.init
+    return last.type === 'ExpressionStatement'
+      ? last.expression
+      : last.declarations?.[0]?.init
   }
 
   describe('analyzeBuilderChain', () => {

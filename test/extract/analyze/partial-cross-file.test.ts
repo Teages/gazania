@@ -25,7 +25,9 @@ function makeTSConfig() {
       // TS 7 has no baseUrl: `paths` targets resolve against the tsconfig
       // directory, so point straight at the repo's gazania entry.
       paths: {
-        gazania: [join(projectRoot, 'src', 'index.ts')],
+        gazania: [
+          join(projectRoot, 'src', 'index.ts'),
+        ],
       },
     },
     include: ['src'],
@@ -56,7 +58,12 @@ const doc = gazania.query('GetUser')
   const parsed = driver.parseTSConfig(`${baseDir}/tsconfig.json`, system)
   const { manifest } = staticExtractCrossFile(
     [`${baseDir}/src/fragments/user.ts`, `${baseDir}/src/query.ts`],
-    { tsconfig: parsed, driver, hash: sha256, system },
+    {
+      tsconfig: parsed,
+      driver,
+      hash: sha256,
+      system,
+    },
   )
   expect(manifest.operations).toHaveProperty('GetUser')
   expect(manifest.operations.GetUser.body).toContain('...UserFields')
@@ -88,7 +95,12 @@ const doc = gazania.query('GetUser')
   const parsed = driver.parseTSConfig(`${baseDir}/tsconfig.json`, system)
   const { manifest } = staticExtractCrossFile(
     [`${baseDir}/src/fragments/user.ts`, `${baseDir}/src/query.ts`],
-    { tsconfig: parsed, driver, hash: sha256, system },
+    {
+      tsconfig: parsed,
+      driver,
+      hash: sha256,
+      system,
+    },
   )
   expect(manifest.operations).toHaveProperty('GetUser')
   expect(manifest.operations.GetUser.body).toContain('...UserFields')
@@ -126,7 +138,12 @@ const doc = gazania.query('GetUser')
   const parsed = driver.parseTSConfig(`${baseDir}/tsconfig.json`, system)
   const { manifest } = staticExtractCrossFile(
     [`${baseDir}/src/fragments/name.ts`, `${baseDir}/src/fragments/email.ts`, `${baseDir}/src/query.ts`],
-    { tsconfig: parsed, driver, hash: sha256, system },
+    {
+      tsconfig: parsed,
+      driver,
+      hash: sha256,
+      system,
+    },
   )
   expect(manifest.operations).toHaveProperty('GetUser')
   expect(manifest.operations.GetUser.body).toContain('...UserName')
@@ -160,7 +177,12 @@ const doc = gazania.query('GetUser')
   const parsed = driver.parseTSConfig(`${baseDir}/tsconfig.json`, system)
   const { manifest } = staticExtractCrossFile(
     [`${baseDir}/src/fragments/user.ts`, `${baseDir}/src/query.ts`],
-    { tsconfig: parsed, driver, hash: sha256, system },
+    {
+      tsconfig: parsed,
+      driver,
+      hash: sha256,
+      system,
+    },
   )
   expect(manifest.operations).toHaveProperty('GetUser')
   expect(manifest.operations.GetUser.body).toContain('...UserFields')
@@ -190,7 +212,12 @@ export const userPartial = gazania.partial('UserFields')
   const parsed = driver.parseTSConfig(`${baseDir}/tsconfig.json`, system)
   const { manifest } = staticExtractCrossFile(
     [`${baseDir}/src/index.ts`, `${baseDir}/src/fragments.ts`],
-    { tsconfig: parsed, driver, hash: sha256, system },
+    {
+      tsconfig: parsed,
+      driver,
+      hash: sha256,
+      system,
+    },
   )
   expect(manifest.operations).toHaveProperty('GetUsersWithFragment')
   expect(manifest.operations.GetUsersWithFragment.body).toContain('...UserFields')
@@ -216,7 +243,12 @@ const ReactQuery = gazania.query('GetUsers_React').select($ => $.select(['id', '
   const parsed = driver.parseTSConfig(`${baseDir}/tsconfig.json`, system)
   const { manifest } = staticExtractCrossFile(
     [`${baseDir}/src/index.ts`, `${baseDir}/src/plain.ts`, `${baseDir}/src/react.tsx`],
-    { tsconfig: parsed, driver, hash: sha256, system },
+    {
+      tsconfig: parsed,
+      driver,
+      hash: sha256,
+      system,
+    },
   )
   expect(manifest.operations).toHaveProperty('GetUsers_Ts')
   expect(manifest.operations).toHaveProperty('GetUsers_React')
@@ -260,7 +292,12 @@ const doc = gazania.query('GetUser')
       `${baseDir}/src/fragments/user.ts`,
       `${baseDir}/src/query.ts`,
     ],
-    { tsconfig: parsed, driver, hash: sha256, system },
+    {
+      tsconfig: parsed,
+      driver,
+      hash: sha256,
+      system,
+    },
   )
   expect(manifest.operations).toHaveProperty('GetUser')
   expect(manifest.operations.GetUser!.body).toContain('...UserFields')
@@ -284,7 +321,12 @@ const doc = gazania.query('SimpleQuery').select($ => $.select(['id']))`,
   const parsed = driver.parseTSConfig(`${baseDir}/tsconfig.json`, system)
   const { manifest } = staticExtractCrossFile(
     [`${baseDir}/src/query.ts`],
-    { tsconfig: parsed, driver, hash: sha256, system },
+    {
+      tsconfig: parsed,
+      driver,
+      hash: sha256,
+      system,
+    },
   )
   expect(manifest.operations).toHaveProperty('SimpleQuery')
   expect(manifest.operations.SimpleQuery.body).toContain('query SimpleQuery')

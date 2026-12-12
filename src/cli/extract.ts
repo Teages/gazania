@@ -31,14 +31,18 @@ export interface ExtractCommandOptions {
 
 async function resolveExtractOptions(options: ExtractCommandOptions) {
   const { cwd, config: configPath } = options
-  const configDir = configPath ? dirname(resolve(cwd, configPath)) : cwd
+  const configDir = configPath
+    ? dirname(resolve(cwd, configPath))
+    : cwd
   const config = await loadConfig(configDir)
 
   const dir = options.dir ?? config?.extract?.dir
   if (!dir) {
     throw new Error('dir is required. Specify --dir or set extract.dir in config.')
   }
-  const output = options.output !== undefined ? options.output : (config?.extract?.output ?? null)
+  const output = options.output !== undefined
+    ? options.output
+    : (config?.extract?.output ?? null)
   const noEmit = options.noEmit ?? config?.extract?.noEmit ?? false
   const include = options.include ?? config?.extract?.include
   const algorithm = options.algorithm ?? config?.extract?.algorithm ?? 'sha256'
@@ -53,13 +57,28 @@ async function resolveExtractOptions(options: ExtractCommandOptions) {
     throw new Error('--strict requires --schema or a config with schemas')
   }
 
-  return { dir, output, noEmit, include, algorithm, tsconfig, strict, ignoreCategories, schemaSource, schemas, cwd, configDir }
+  return {
+    dir,
+    output,
+    noEmit,
+    include,
+    algorithm,
+    tsconfig,
+    strict,
+    ignoreCategories,
+    schemaSource,
+    schemas,
+    cwd,
+    configDir,
+  }
 }
 
 export async function runExtract(options: ExtractCommandOptions): Promise<void> {
   const { dir, output, noEmit, include, algorithm, cwd, tsconfig, ignoreCategories, schemaSource, schemas, strict, configDir } = await resolveExtractOptions(options)
   const silent = options.silent ?? false
-  const log = silent ? () => {} : (msg: string) => stderr.write(`${msg}\n`)
+  const log = silent
+    ? () => {}
+    : (msg: string) => stderr.write(`${msg}\n`)
   const warn = (msg: string) => stderr.write(`${msg}\n`)
 
   const tsconfigPath = join(configDir, tsconfig)
@@ -75,7 +94,22 @@ export async function runExtract(options: ExtractCommandOptions): Promise<void> 
     // Pass the tsconfig PATH, not a pre-parsed config: under TypeScript 7
     // the `typescript` entry has no `ts.sys` to pre-parse with, and only
     // the path form lets the driver detect tsconfig content mappers.
-    const result = await extract({ dir: scanDir, include, hash, tsconfig: tsconfigPath, ignoreCategories, basePath: cwd, fs: nodeFileSystem, logger: { debug: env.GAZANIA_DEBUG === '1' ? (msg: any) => stderr.write(`${msg}\n`) : () => {}, warn: (msg: any) => stderr.write(`${msg}\n`), error: (msg: any) => stderr.write(`${msg}\n`) } })
+    const result = await extract({
+      dir: scanDir,
+      include,
+      hash,
+      tsconfig: tsconfigPath,
+      ignoreCategories,
+      basePath: cwd,
+      fs: nodeFileSystem,
+      logger: {
+        debug: env.GAZANIA_DEBUG === '1'
+          ? (msg: any) => stderr.write(`${msg}\n`)
+          : () => {},
+        warn: (msg: any) => stderr.write(`${msg}\n`),
+        error: (msg: any) => stderr.write(`${msg}\n`),
+      },
+    })
     manifest = result.manifest
   }
   catch (err) {
@@ -183,7 +217,9 @@ export async function runExtract(options: ExtractCommandOptions): Promise<void> 
       stdout.write(`${JSON.stringify(manifest, null, 2)}\n`)
     }
     else {
-      const outputPath = isAbsolute(output) ? output : join(configDir, output)
+      const outputPath = isAbsolute(output)
+        ? output
+        : join(configDir, output)
       await mkdir(dirname(outputPath), { recursive: true })
       await writeFile(outputPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf-8')
       log(`Manifest written to ${relative(cwd, outputPath)}`)
@@ -216,7 +252,9 @@ if (import.meta.vitest) {
           module: 'esnext',
           moduleResolution: 'bundler',
           paths: {
-            gazania: [resolve(getCwd(), 'src/index.ts')],
+            gazania: [
+              resolve(getCwd(), 'src/index.ts'),
+            ],
           },
         },
         include: ['src'],

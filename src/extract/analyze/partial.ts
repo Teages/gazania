@@ -131,7 +131,12 @@ export function detectCircularPartialRefs(
       path.push(name)
 
       const typeCtx = (def.nodeMap && checker)
-        ? { checker, nodeMap: def.nodeMap, builderNames: [], namespace: undefined }
+        ? {
+            checker,
+            nodeMap: def.nodeMap,
+            builderNames: [],
+            namespace: undefined,
+          }
         : undefined
 
       const result = interpretSelectCallback(
