@@ -26,6 +26,7 @@ export const Kind = {
   FIELD: 'Field',
   ARGUMENT: 'Argument',
   /** Fragments */
+  FRAGMENT_ARGUMENT: 'FragmentArgument',
   FRAGMENT_SPREAD: 'FragmentSpread',
   INLINE_FRAGMENT: 'InlineFragment',
   FRAGMENT_DEFINITION: 'FragmentDefinition',
@@ -70,6 +71,8 @@ export const Kind = {
   UNION_TYPE_EXTENSION: 'UnionTypeExtension',
   ENUM_TYPE_EXTENSION: 'EnumTypeExtension',
   INPUT_OBJECT_TYPE_EXTENSION: 'InputObjectTypeExtension',
+  /** Directive Extensions */
+  DIRECTIVE_EXTENSION: 'DirectiveExtension',
   /** Schema Coordinates */
   TYPE_COORDINATE: 'TypeCoordinate',
   MEMBER_COORDINATE: 'MemberCoordinate',

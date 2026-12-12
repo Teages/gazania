@@ -25,6 +25,7 @@ bun install gazania
 ## Requirements
 
 - **Node.js** >= 22.12.0
+- **GraphQL** ^16.13.2 or ^17.0.0 (`graphql` peer dependency)
 - **TypeScript** ^5.0, ^6.0, or >= 7.1
 
 The core builder and codegen work on TypeScript ^5.0, ^6.0, and >= 7.1. Two features need the TypeScript 7.1 native compiler:

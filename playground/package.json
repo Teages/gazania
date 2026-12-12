@@ -7,7 +7,7 @@
     "schema": "gazania"
   },
   "dependencies": {
-    "@teages/oh-my-graphql": "^0.1.4",
+    "@teages/oh-my-graphql": "^0.2.0",
     "gazania": "workspace:*"
   },
   "devDependencies": {

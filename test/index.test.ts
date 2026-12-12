@@ -617,7 +617,7 @@ describe('gazania runtime', () => {
             bool: true
             nil: null
             list: [1, 2, 3]
-            obj: {key: "value", nested: {a: 1}}
+            obj: { key: "value", nested: { a: 1 } }
           )
         }"
       `)
