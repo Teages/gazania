@@ -3,5 +3,8 @@
   "compilerOptions": {
     "types": ["vitest/import-meta"]
   },
-  "include": [".", "../src"]
+  "include": [".", "../src"],
+  "contentMappers": [
+    { "package": "gazania", "extensions": [".graphqls"] }
+  ]
 }

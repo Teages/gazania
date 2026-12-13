@@ -2,12 +2,24 @@
 /* eslint-disable antfu/no-top-level-await */
 
 import type { FragmentOf } from 'gazania'
+import type { Schema } from './anilist.graphqls'
 import { createClient } from '@teages/oh-my-graphql'
 import { createGazania, readFragment } from 'gazania'
 import { print } from 'graphql'
 
 const endpoint = 'https://graphql.anilist.co'
-const schema = createGazania(endpoint)
+
+/** Any JSON value — AniList's `Json` shape depends on the field it appears on. */
+type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue }
+
+const schema = createGazania<Schema<{
+  /** ISO 3166-1 alpha-2 country code, e.g. `JP` */
+  CountryCode: string
+  /** Date encoded as `YYYYMMDD`, e.g. `20181001` */
+  FuzzyDateInt: number
+  /** Arbitrary JSON returned by the API */
+  Json: JsonValue
+}>>()
 
 const client = createClient(endpoint)
 
