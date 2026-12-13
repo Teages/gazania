@@ -51,6 +51,8 @@ export interface ExtractResult {
   manifest: ExtractManifest
   /** Gazania calls that were detected but could not be statically evaluated */
   skipped: SkippedExtraction[]
+  /** Schema files (e.g. `.graphqls`) loaded into the TypeScript program via Gazania's content mapper */
+  schemaFiles?: string[]
 }
 
 export class ExtractionError extends Error {

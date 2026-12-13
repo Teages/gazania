@@ -1,6 +1,6 @@
 import type { SkippedExtractionCategory } from '../extract/manifest'
 import { createHash } from 'node:crypto'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { env, stderr, stdout } from 'node:process'
 import { buildASTSchema, parse } from 'graphql'
@@ -36,10 +36,7 @@ async function resolveExtractOptions(options: ExtractCommandOptions) {
     : cwd
   const config = await loadConfig(configDir)
 
-  const dir = options.dir ?? config?.extract?.dir
-  if (!dir) {
-    throw new Error('dir is required. Specify --dir or set extract.dir in config.')
-  }
+  const dir = options.dir ?? config?.extract?.dir ?? 'src'
   const output = options.output !== undefined
     ? options.output
     : (config?.extract?.output ?? null)
@@ -52,10 +49,6 @@ async function resolveExtractOptions(options: ExtractCommandOptions) {
 
   const schemaSource = options.schema
   const schemas = config?.schemas ?? []
-
-  if (strict && schemaSource === undefined && schemas.length === 0) {
-    throw new Error('--strict requires --schema or a config with schemas')
-  }
 
   return {
     dir,
@@ -86,6 +79,7 @@ export async function runExtract(options: ExtractCommandOptions): Promise<void> 
   log(`Scanning ${relative(cwd, scanDir) || '.'}...`)
 
   let manifest
+  let discoveredSchemaFiles: string[] = []
   try {
     const hash = (body: string) => {
       const hex = createHash(algorithm).update(body).digest('hex')
@@ -111,6 +105,7 @@ export async function runExtract(options: ExtractCommandOptions): Promise<void> 
       },
     })
     manifest = result.manifest
+    discoveredSchemaFiles = result.schemaFiles ?? []
   }
   catch (err) {
     if (err instanceof ExtractionError) {
@@ -137,6 +132,10 @@ export async function runExtract(options: ExtractCommandOptions): Promise<void> 
     throw err
   }
 
+  if (strict && schemaSource === undefined && schemas.length === 0 && discoveredSchemaFiles.length === 0) {
+    throw new Error('--strict requires --schema, a config with schemas, or .graphqls schema files registered via tsconfig contentMappers')
+  }
+
   if (schemaSource) {
     const sdl = await resolveSchema(schemaSource)
     const gqlSchema = buildASTSchema(parse(sdl))
@@ -160,13 +159,24 @@ export async function runExtract(options: ExtractCommandOptions): Promise<void> 
       throw new Error(`GraphQL validation failed with ${warnings.length} warning(s) in strict mode`)
     }
   }
-  else if (schemas.length > 0) {
+  else if (schemas.length > 0 || discoveredSchemaFiles.length > 0) {
+    const fromConfig = schemas.length > 0
     const schemasByHash = new Map<string, import('graphql').GraphQLSchema>()
-    for (const sc of schemas) {
-      const sdl = await resolveSchema(sc.schema)
-      const sourceHash = await computeSchemaSourceHash(sdl)
-      const gqlSchema = buildASTSchema(parse(sdl))
-      schemasByHash.set(sourceHash, gqlSchema)
+    if (fromConfig) {
+      for (const sc of schemas) {
+        const sdl = await resolveSchema(sc.schema)
+        const sourceHash = await computeSchemaSourceHash(sdl)
+        const gqlSchema = buildASTSchema(parse(sdl))
+        schemasByHash.set(sourceHash, gqlSchema)
+      }
+    }
+    else {
+      for (const filePath of discoveredSchemaFiles) {
+        const sdl = await readFile(filePath, 'utf-8')
+        const sourceHash = await computeSchemaSourceHash(sdl)
+        const gqlSchema = buildASTSchema(parse(sdl))
+        schemasByHash.set(sourceHash, gqlSchema)
+      }
     }
 
     if (schemasByHash.size > 0) {
@@ -178,8 +188,13 @@ export async function runExtract(options: ExtractCommandOptions): Promise<void> 
         if (hasAnyHash) {
           warn(``)
           warn(`⚠ ${unmatched.length} operation(s) could not be matched to a schema.`)
-          warn(`  This may be because the type definitions are outdated.`)
-          warn(`  Run "gazania generate" to regenerate type definitions with schema hashes.`)
+          if (fromConfig) {
+            warn(`  This may be because the type definitions are outdated.`)
+            warn(`  Run "gazania generate" to regenerate type definitions with schema hashes.`)
+          }
+          else {
+            warn(`  Ensure the query builder is typed with a matching .graphqls schema.`)
+          }
           for (const { name, loc } of unmatched) {
             warn(`  ${loc.file}:${loc.start.line} ${name}`)
           }

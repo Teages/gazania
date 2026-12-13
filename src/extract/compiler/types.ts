@@ -113,6 +113,8 @@ export interface ParsedConfig {
   readonly options: object
   readonly raw?: unknown
   readonly contentMapperExtensions?: readonly string[]
+  /** Extensions registered to `package: "gazania"` in `tsconfig.json` `contentMappers` (e.g. `.graphqls`). */
+  readonly schemaMapperExtensions?: readonly string[]
 }
 
 /** Import specifier -> source file resolver. */
@@ -143,6 +145,8 @@ export interface SourceSpanMapper {
  */
 export interface CompilerProgram {
   getSourceFile: (filePath: string) => ExtractSourceFile | undefined
+  /** Return every source file path loaded into the program (including imported content-mapped files). */
+  getSourceFileNames?: () => readonly string[]
   readonly checker: ExtractChecker
   readonly syntax: ExtractSyntaxKinds
   /**
