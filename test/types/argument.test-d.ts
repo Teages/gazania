@@ -35,11 +35,19 @@ describe('types/argument', () => {
       withDefault: Input<Scalar_String, true>
       nullableWithDefault: Input<Scalar_String | null, true>
       listWithDefault: Input<Scalar_String[], true>
+      nestedListWithDefault: Input<Scalar_String[][], true>
     }>>().toEqualTypeOf<{
       required: string | AcceptVariable<'String!'>
       withDefault?: string | undefined | AcceptVariable<'String'>
       nullableWithDefault?: string | null | undefined | AcceptVariable<'String'>
       listWithDefault?: string[] | string | undefined | AcceptVariable<'[String!]'>
+      nestedListWithDefault?: (string[] | string)[] | undefined | AcceptVariable<'[[String!]!]'>
     }>()
+
+    // Non-null nested list with default (`[[String!]!]! = []`) must reject `[[String!]]!`
+    type NestedListArg = PrepareSelectionArgument<{ rows: Input<Scalar_String[][], true> }>['rows']
+    expectTypeOf<AcceptVariable<'[[String!]!]!'>>().toMatchTypeOf<NestedListArg>()
+    expectTypeOf<AcceptVariable<'[[String!]!]'>>().toMatchTypeOf<NestedListArg>()
+    expectTypeOf<AcceptVariable<'[[String!]]!'>>().not.toMatchTypeOf<NestedListArg>()
   })
 })
