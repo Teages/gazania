@@ -490,7 +490,7 @@ if (import.meta.vitest) {
       expect(code).toContain(`/** @default "x" */`)
       expect(code).toContain(`id: __Gazania_Input<Scalar_ID, true>`)
       expect(code).toContain(`tag: __Gazania_Input<Scalar_String | null>`)
-      expect(code).toContain(`/** @default {id: "x"} */`)
+      expect(code).toContain(`/** @default { id: "x" } */`)
       expect(code).toContain(`input: __Gazania_Input<Input_FindInput, true>`)
       expect(code).toContain(`required: __Gazania_Input<Scalar_Int>`)
       expect(code).toContain(`limit: __Gazania_Input<Scalar_Int, true>`)
