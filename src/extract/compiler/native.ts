@@ -374,10 +374,19 @@ export class NativeDriver implements CompilerDriver {
     }
     // Read `contentMappers` from `parsed.raw` (which merges `extends` bases)
     // before falling back to the unextended config JSON.
-    const rawConfig = (parsed.raw ?? configFile.config) as { contentMappers?: Array<{ extensions?: readonly string[] }> }
+    const rawConfig = (parsed.raw ?? configFile.config) as {
+      contentMappers?: Array<{ package?: string, extensions?: readonly string[] }>
+    }
     const mapperEntries = rawConfig.contentMappers ?? []
     this.mapperExtensions = [
       ...new Set(mapperEntries.flatMap(entry => entry.extensions ?? [])),
+    ]
+    const schemaMapperExtensions = [
+      ...new Set(
+        mapperEntries
+          .filter(entry => entry.package === 'gazania')
+          .flatMap(entry => entry.extensions ?? []),
+      ),
     ]
     this.configPath = configPath
     return {
@@ -386,6 +395,9 @@ export class NativeDriver implements CompilerDriver {
       raw: parsed,
       contentMapperExtensions: this.mapperExtensions.length > 0
         ? this.mapperExtensions
+        : undefined,
+      schemaMapperExtensions: schemaMapperExtensions.length > 0
+        ? schemaMapperExtensions
         : undefined,
     }
   }
@@ -567,6 +579,7 @@ export class NativeDriver implements CompilerDriver {
 
     return {
       getSourceFile: filePath => toNative<ExtractNode | undefined>(program.getSourceFile(filePath)),
+      getSourceFileNames: () => program.getSourceFileNames(),
       checker,
       syntax,
       isMappedSource,

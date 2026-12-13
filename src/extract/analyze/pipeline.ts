@@ -245,6 +245,7 @@ export function staticExtractCrossFile(
 ): {
   manifest: ExtractManifest
   skipped: SkippedExtraction[]
+  schemaFiles?: string[]
 } {
   const { hash, logger, system, driver, basePath, tsconfig: parsed } = options
 
@@ -422,6 +423,19 @@ export function staticExtractCrossFile(
       }
     }
 
+    const schemaFiles = parsed.schemaMapperExtensions?.length && checkerProgram.getSourceFileNames
+      ? [
+          ...new Set(
+            checkerProgram.getSourceFileNames().filter(fileName =>
+              parsed.schemaMapperExtensions!.some(ext => fileName.endsWith(ext)),
+            ),
+          ),
+        ]
+      : undefined
+    const schemaFilesResult = schemaFiles && schemaFiles.length > 0
+      ? { schemaFiles }
+      : {}
+
     const cycles = detectCircularPartialRefs(allPartialDefs, checker)
     if (cycles.size > 0) {
       const allSkipped = [
@@ -435,13 +449,13 @@ export function staticExtractCrossFile(
           category: 'circular' as SkippedExtractionCategory,
         })
       }
-      return { manifest, skipped: allSkipped }
+      return { manifest, skipped: allSkipped, ...schemaFilesResult }
     }
 
     const allSkipped = [
       ...fileSkipped.values(),
     ].flat()
-    return { manifest, skipped: allSkipped }
+    return { manifest, skipped: allSkipped, ...schemaFilesResult }
   }
   finally {
     checkerProgram.dispose()

@@ -98,7 +98,16 @@ export async function extract(options: ExtractOptions): Promise<ExtractResult> {
   try {
     const system = driver.systemFromFS(fs)
     const parsedTsconfig = driver.parseTSConfig(tsconfig, system)
-    const files = findFiles(dir, include, system, parsedTsconfig.contentMapperExtensions)
+    const schemaExts = new Set(parsedTsconfig.schemaMapperExtensions ?? [])
+    const sourceMapperExtensions = parsedTsconfig.contentMapperExtensions?.filter(ext => !schemaExts.has(ext))
+    const files = findFiles(
+      dir,
+      include,
+      system,
+      sourceMapperExtensions && sourceMapperExtensions.length > 0
+        ? sourceMapperExtensions
+        : undefined,
+    )
 
     const result = staticExtractCrossFile(files, {
       tsconfig: parsedTsconfig,
