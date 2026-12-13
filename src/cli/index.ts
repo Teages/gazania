@@ -3,20 +3,38 @@ import type { SkippedExtractionCategory } from '../extract/manifest'
 import { argv, exit, cwd as getCwd, stderr, stdout } from 'node:process'
 import { parseArgs } from 'node:util'
 import { runExtract } from './extract'
+import { runFetch } from './fetch'
 import { runGenerate } from './generate'
 
 const HELP_MAIN = `\
 Usage: gazania <command> [options]
 
-CLI tool to generate TypeScript types from a GraphQL schema
+CLI tool for Gazania GraphQL schemas and persisted queries
 
 Commands:
+  fetch       Fetch a GraphQL schema and output it as SDL (.graphqls)
   generate    Generate TypeScript type definitions from a GraphQL schema
   extract     Extract GraphQL operations and produce a persisted query manifest
 
 Options:
   -h, --help     Show help
   -v, --version  Show version
+`
+
+const HELP_FETCH = `\
+Usage: gazania fetch <source> [options]
+
+Fetch a GraphQL schema and output it as SDL (.graphqls)
+
+Arguments:
+  <source>               GraphQL endpoint URL, introspection JSON file, or local schema file
+
+Options:
+  -o, --output <path>    Output file path (default: stdout). Use '-' for explicit stdout.
+  -H, --header <header>  HTTP header in "Name: Value" format (repeatable, URL sources only)
+  --method <method>      HTTP method: POST or GET (default: POST, URL sources only)
+  --silent               Suppress progress output
+  -h, --help             Show help
 `
 
 const HELP_GENERATE = `\
@@ -67,7 +85,52 @@ if (command === '-v' || command === '--version') {
   exit(0)
 }
 
-if (command === 'generate') {
+if (command === 'fetch') {
+  const { values, positionals } = parseArgs({
+    args: rest,
+    allowPositionals: true,
+    options: {
+      output: { type: 'string', short: 'o' },
+      header: { type: 'string', short: 'H', multiple: true },
+      method: { type: 'string' },
+      silent: { type: 'boolean' },
+      help: { type: 'boolean', short: 'h' },
+    },
+    strict: true,
+  })
+
+  if (values.help) {
+    stdout.write(HELP_FETCH)
+    exit(0)
+  }
+
+  if (positionals.length !== 1) {
+    stderr.write(
+      positionals.length === 0
+        ? `Missing schema source.\n\n${HELP_FETCH}`
+        : `Unexpected extra argument(s): ${positionals.slice(1).join(', ')}\n\n${HELP_FETCH}`,
+    )
+    exit(1)
+  }
+  const [source] = positionals
+
+  try {
+    await runFetch({
+      source,
+      output: values.output ?? null,
+      headers: values.header,
+      method: values.method,
+      silent: values.silent ?? false,
+    })
+  }
+  catch (err) {
+    stderr.write(`${err instanceof Error
+      ? err.message
+      : String(err)}\n`)
+    exit(1)
+  }
+}
+else if (command === 'generate') {
   const { values } = parseArgs({
     args: rest,
     options: {
