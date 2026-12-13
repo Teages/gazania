@@ -73,7 +73,7 @@ Each entry includes:
 | `body` | Printed GraphQL operation or fragment |
 | `hash` | Body hash in `algorithm:hex` format |
 | `locs` | Array of source locations where this document was defined |
-| `schemaHash` | Schema identity hash from generated types (present when the builder was typed with a generated schema) |
+| `schemaHash` | Schema identity hash from the builder's schema type (present when the builder is typed with a `.graphqls` schema or a generated `Schema`) |
 
 Each item in `locs` includes a `file` path (relative to the project root when using the CLI), plus `start` and `end` positions. Each position contains `line` (1-based), `column` (1-based), and `offset` (0-based character offset from file start). Fragment entries also include `fragmentMode`: `'fragment'`, `'partial'`, or `'section'`.
 
@@ -165,22 +165,46 @@ npx gazania extract --ignore-all
 npx gazania extract --no-emit
 ```
 
-When a config file defines schemas, `gazania extract` automatically validates operations against the matching schema. See [CLI reference](/reference/cli) for `--schema` and `--strict` options.
+## Schema validation and discovery
+
+`gazania extract` validates operations against a schema when it can find one. The sources are tried in this priority order:
+
+1. `--schema` — validates every operation against that single schema.
+2. `gazania.config.ts` `schemas` — validates each operation against the entry whose schema hash matches.
+3. **Auto-discovered `.graphqls` schemas** — every `.graphqls` file loaded into the TypeScript program through Gazania's content mapper is discovered automatically and validated by `schemaHash`.
+
+With the `.graphqls` content mapper you need neither `gazania.config.ts` nor `--schema`:
+
+```ts
+// src/gazania.ts
+import type { Schema } from './schema.graphqls'
+import { createGazania } from 'gazania'
+
+export const gazania = createGazania<Schema>()
+```
+
+```sh
+npx gazania extract --output dist/manifest.json
+```
+
+Because the schema is part of the program, extraction picks up schema changes on every run. If an operation's `schemaHash` matches none of the discovered schemas, the CLI warns about the unmatched operations and points at the builder's schema import.
 
 ## Typical workflow
 
 ### 1. Add extract to your build
 
-Run `gazania extract` as part of your CI or build pipeline, after TypeScript compilation:
+Run `gazania extract` as part of your CI or build pipeline, after TypeScript compilation. With `.graphqls` schemas no `generate` script is needed — the manifest is built from the same source tree TypeScript already checks:
 
 ```json
 {
   "scripts": {
-    "build": "tsc && gazania extract --output dist/manifest.json",
-    "generate": "gazania generate"
+    "typecheck": "tsc --noEmit --runExternalCode",
+    "build": "tsc --noEmit --runExternalCode && gazania extract --output dist/manifest.json"
   }
 }
 ```
+
+On TypeScript 5.x/6.x (or when using pre-generated schema types), add `"generate": "gazania generate"` and run it before `gazania extract`.
 
 ### 2. Upload the manifest to your server
 

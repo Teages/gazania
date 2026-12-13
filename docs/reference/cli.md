@@ -1,6 +1,6 @@
 # Gazania CLI
 
-The CLI provides commands for schema type generation and static query extraction.
+The CLI fetches GraphQL schemas as SDL, generates TypeScript schema types, and extracts queries into a persisted-query manifest.
 
 ## Installation
 
@@ -18,6 +18,65 @@ gazania <command> [options]
 
 ## Commands
 
+### `fetch`
+
+Fetch a GraphQL schema and output it as SDL, ready to be used as a `.graphqls` file.
+
+```
+gazania fetch <source> [options]
+```
+
+The source can be a GraphQL endpoint URL, an introspection JSON file, or a local schema file. Output is standard SDL, with a trailing newline, so the result can be committed and imported by the `.graphqls` content mapper.
+
+#### Options
+
+| Option | Alias | Type | Description |
+|---|---|---|---|
+| `--output <path>` | `-o` | `string` | Output file path (default: stdout). Use `-` for explicit stdout |
+| `--header <header>` | `-H` | `string` (repeatable) | HTTP header in `Name: Value` format (URL sources only) |
+| `--method <method>` | | `'GET' \| 'POST'` | HTTP method (default: `POST`, URL sources only) |
+| `--silent` | | `boolean` | Suppress progress output |
+| `--help` | `-h` | | Show help |
+
+#### Examples
+
+**Fetch SDL from an endpoint:**
+
+```sh
+npx gazania fetch https://api.example.com/graphql -o src/schema.graphqls
+```
+
+**With authentication headers:**
+
+```sh
+npx gazania fetch https://api.example.com/graphql \
+  -H "Authorization: Bearer $API_TOKEN" \
+  -H "X-Environment: staging" \
+  -o src/schema.graphqls
+```
+
+**Using GET:**
+
+```sh
+npx gazania fetch https://api.example.com/graphql --method GET -o src/schema.graphqls
+```
+
+**Convert an introspection JSON file:**
+
+```sh
+npx gazania fetch introspection.json -o src/schema.graphqls
+```
+
+**Print to stdout:**
+
+```sh
+npx gazania fetch https://api.example.com/graphql | head -20
+```
+
+::: info
+`--header` and `--method` only apply to `http://` / `https://` sources; passing them with a local file is an error.
+:::
+
 ### `generate`
 
 Generate TypeScript type definitions from a GraphQL schema.
@@ -25,6 +84,10 @@ Generate TypeScript type definitions from a GraphQL schema.
 ```
 gazania generate [options]
 ```
+
+::: tip When to use `generate`
+On TypeScript >= 7.1 the `.graphqls` content mapper is the default schema loading mode and needs no codegen step or config file. Use `generate` when your project runs TypeScript 5.x/6.x, or when you deliberately want pre-generated `.ts` schema types on disk (for example to cache a very large schema). See [Schema Files](/guides/schema-files) and [Workflows](/get-started/workflows).
+:::
 
 #### Options
 
@@ -97,6 +160,8 @@ The command scans your source files, finds all Gazania builder chains that produ
 Extraction runs on the TypeScript 7.1+ native compiler. Install `typescript` >= 7.1, or keep TypeScript 6.x and add `@typescript/native` >= 7.1 — Gazania loads `typescript/sync` first and falls back to `@typescript/native/sync`. Framework files (`.vue`, `.astro`, `.mdx`, …) are extracted through TypeScript content mappers registered under `contentMappers` in `tsconfig.json`, for example `vize` for `.vue`; extensions claimed by a mapper are added to the default include pattern automatically.
 
 Gazania uses type-aware detection to identify builder identifiers by type, supporting re-exported, aliased, and factory-created builders. The TypeScript config defaults to `tsconfig.json` in the config file's directory (or current directory).
+
+Every `.graphqls` schema reachable through the program is discovered automatically and used for multi-schema validation by `schemaHash` — no `gazania.config.ts` and no `--schema` required. `--strict` needs at least one of `--schema`, config `schemas`, or an auto-discovered `.graphqls` schema.
 
 #### Options
 
@@ -225,7 +290,8 @@ The `--schema` option accepts:
 | Source Type | Example |
 |---|---|
 | HTTP/HTTPS URL | `https://api.example.com/graphql` |
-| Local `.graphql` file | `schema.graphql` or `./path/to/schema.gql` |
+| Local `.graphqls` file | `schema.graphqls` or `./src/schema.graphqls` |
+| Local `.graphql` / `.gql` file | `schema.graphql` or `./path/to/schema.gql` |
 | Local `.json` file | `introspection.json` |
 
 For more advanced schema sources (custom headers, inline SDL, getter functions), use a [config file](/reference/config-format).
@@ -249,4 +315,4 @@ When both config file values and CLI flags are provided:
 2. If both `--schema` and `--output` are provided via CLI, no config file is loaded for `generate`
 3. If only one is provided via CLI, a config file is still required for the missing value
 4. For `generate`, `--schema` and `--output` flags cannot override a config file that defines **multiple** schemas in `schemas`. Run `gazania generate` without overrides, or pass both flags for each schema individually
-5. For `extract`, when no `--schema` flag is given, operations are validated against schemas defined in the config file (matched by `schemaHash`)
+5. For `extract`, when no `--schema` flag is given, operations are validated against schemas defined in the config file (matched by `schemaHash`). When neither `--schema` nor config `schemas` are provided, Gazania validates against the `.graphqls` schemas it auto-discovers in the TypeScript program through the `.graphqls` content mapper — still matched by `schemaHash`, with no config file needed

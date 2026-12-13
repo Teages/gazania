@@ -20,6 +20,6 @@ features:
     details: Build GraphQL queries with TypeScript type inference and autocompletion.
   - title: Builder pattern API
     details: Chainable API for queries, mutations, subscriptions, fragments, and partials.
-  - title: Schema code generation
-    details: Generate TypeScript types from a GraphQL schema, using the CLI or the codegen API.
+  - title: Zero-codegen `.graphqls` schemas
+    details: Import GraphQL schema files directly in TypeScript 7.1+ with built-in content mapping — or generate `.ts` types on TypeScript 5/6.
 ---

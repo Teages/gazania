@@ -36,11 +36,11 @@ export default defineConfig({
           text: 'Guides',
           collapsed: false,
           items: [
+            { text: 'Schema Files', link: '/guides/schema-files' },
             { text: 'Typed Documents', link: '/guides/typed-documents' },
             { text: 'Selections', link: '/guides/selections' },
             { text: 'Fragments & Partials', link: '/guides/fragments-and-partials' },
             { text: 'Multiple Schemas', link: '/guides/multiple-schemas' },
-            { text: 'Schema Files', link: '/guides/schema-files' },
             { text: 'Persisted Queries', link: '/guides/persisted-queries' },
           ],
         },

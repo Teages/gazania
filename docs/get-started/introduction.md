@@ -14,18 +14,19 @@ What you get:
 
 ## How it works
 
-Two steps:
+Two steps — with zero code generation on TypeScript 7.1+:
 
-1. Generate TypeScript types from your GraphQL schema using the CLI or the codegen API.
+1. Register Gazania's `.graphqls` content mapper in `tsconfig.json` and point it at your schema file (or pull one from an endpoint with `npx gazania fetch`).
 
-2. Use `createGazania()` with your schema URL. The returned builder gives you typed methods for building operations.
+2. Import `Schema` directly from `./schema.graphqls` and pass it to `createGazania<Schema>()`. The returned builder gives you typed methods for building operations.
 
 ```ts
 import type { ResultOf, VariablesOf } from 'gazania'
+import type { Schema } from './schema.graphqls'
 import { createGazania } from 'gazania'
 
-// Create a typed builder from your schema URL
-const gazania = createGazania('https://api.example.com/graphql')
+// Create a typed builder directly from your .graphqls schema
+const gazania = createGazania<Schema>()
 
 // Build a query with full type inference
 const userQuery = gazania.query('GetUser')
@@ -48,13 +49,15 @@ type Variables = VariablesOf<typeof userQuery>
 // { id: number }
 ```
 
+Using TypeScript 5.x or 6.x? Gazania also ships a CLI code generator (`gazania generate`) with identical type safety. See [Workflows](/get-started/workflows).
+
 ## Measured production trade-offs
 
 Gazania targets clients that need a GraphQL `DocumentNode`. It ships a compact builder expression and constructs the AST without a GraphQL parser. The comparison suite verifies that Gazania and `graphql-tag` produce the same printed document before measuring them.
 
 On a cold cache — the cost paid once for each distinct static operation during page or module startup — Gazania constructs the tested documents about 5–8x faster than `graphql-tag` parses them. A startup model with 100 definitions still measured Gazania about 2x faster when 75% of the `graphql-tag` definitions were duplicates and hit its cache. These are startup construction results, not per-request latency; both libraries normally reuse the resulting document after initialization.
 
-Gazania also removes operation-level code generation from the development loop. Editing a query updates its inferred result and variable types in the same TypeScript pass, without waiting for a document generator or watch process. Schema types are generated separately and only need to be regenerated when the schema changes.
+Gazania removes code generation from the development loop. On TypeScript 7.1+, `.graphqls` schema files are typed in place by the compiler, and editing either the schema or a query updates its inferred result and variable types in the same TypeScript pass — without a generator or watch process. On TypeScript 5/6, only schema types are generated separately when the schema changes.
 
 Bundle size has a real fixed-versus-variable trade-off. The table below repeats the same mid-size query shape with unique operation names and reports total browser bundles (esbuild, ESM, minified, min / gzip):
 
@@ -75,4 +78,4 @@ Run the comparisons with `BENCH_COMPARE=1 pnpm vitest bench --run bench/compare/
 
 - [Installation](/get-started/installation): Set up Gazania in your project
 - [Writing queries](/get-started/writing-queries): Learn the query builder API
-- [Workflows](/get-started/workflows): Schema generation and configuration
+- [Workflows](/get-started/workflows): `.graphqls` schema files, fetching SDL, and TS 5/6 codegen
