@@ -224,4 +224,28 @@ export const check: string | null | undefined = null as unknown as ResultOf<type
 
     expect(diagnosticsOf(fixture)).toEqual([])
   })
+
+  it('handles enum names that match Gazania helper types without identifier collision', () => {
+    const fixture = createFixture({
+      'schema.graphqls': `enum Field {
+  A
+  B
+}
+
+type Query {
+  field: Field
+}
+`,
+      'query.ts': `import type { ResultOf } from 'gazania'
+import type { Field, Schema } from './schema.graphqls'
+import { createGazania } from 'gazania'
+
+const gazania = createGazania({} as Schema)
+const GetField = gazania.query('GetField').select($ => $.select(['field']))
+export const check: Field | null | undefined = null as unknown as ResultOf<typeof GetField>['field']
+`,
+    })
+
+    expect(diagnosticsOf(fixture)).toEqual([])
+  })
 })
