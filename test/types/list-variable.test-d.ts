@@ -42,6 +42,22 @@ describe('types/list-variable (issue #34)', () => {
     expectTypeOf<Variable<'[[String!]]'>>()
       .toMatchTypeOf<AcceptVariable<'[[String]]'>>()
 
+    // Nested non-null list constraints must be preserved when outer list is nullable
+    expectTypeOf<AcceptVariable<'[[String!]!]'>>()
+      .toEqualTypeOf<Variable<'[[String!]!]'> | Variable<'[[String!]!]!'>>()
+    expectTypeOf<Variable<'[[String!]]!'>>()
+      .not
+      .toMatchTypeOf<AcceptVariable<'[[String!]!]'>>()
+    expectTypeOf<AcceptVariable<'[[String]!]'>>()
+      .toEqualTypeOf<
+        | Variable<'[[String]!]'>
+        | Variable<'[[String!]!]'>
+        | Variable<'[[String]!]!'>
+        | Variable<'[[String!]!]!'>
+    >()
+    expectTypeOf<AcceptVariable<'[[String!]]!'>>()
+      .toEqualTypeOf<Variable<'[[String!]]!'> | Variable<'[[String!]!]!'>>()
+
     expectTypeOf<AcceptVariable<'[String]'>>()
       .toEqualTypeOf<
         | Variable<'[String]'>

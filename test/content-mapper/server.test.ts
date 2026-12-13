@@ -126,7 +126,7 @@ describe('content mapper server', () => {
     const response = await harness.next()
     const result = response.result
     expect(result.extension).toBe('.ts')
-    expect(result.text).toContain('export type Schema = DefineSchema<{')
+    expect(result.text).toContain('export type Schema = __Gazania_DefineSchema<{')
     expect(result.text).toContain(`Query: Type_Query`)
     expect(result.diagnostics).toBeUndefined()
     expect(result.mappings).toEqual([
@@ -164,7 +164,7 @@ describe('content mapper server', () => {
       params: { fileName: '/tmp/schema.graphqls', content: 'scalar Date\ntype Query { now: Date }\n', projectHandle: 'p' },
     })
 
-    expect((await harness.next()).result.text).toContain(`ScalarType<'Date', string, string>`)
+    expect((await harness.next()).result.text).toContain(`__Gazania_ScalarType<'Date', string, string>`)
   })
 
   it('reports invalid mapper options on openProject with precise paths', async () => {
@@ -334,7 +334,7 @@ describe('content mapper server', () => {
       method: 'transform',
       params: { fileName: '/tmp/schema.graphqls', content: 'scalar Date\ntype Query { now: Date }\n', projectHandle: 'p' },
     })
-    expect((await harness.next()).result.text).toContain(`ScalarType<'Date', unknown, unknown>`)
+    expect((await harness.next()).result.text).toContain(`__Gazania_ScalarType<'Date', unknown, unknown>`)
   })
 
   it('reassembles requests split across chunks', async () => {

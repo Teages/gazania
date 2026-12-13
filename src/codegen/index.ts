@@ -59,14 +59,14 @@ if (import.meta.vitest) {
 
     it('generates TypeScript from SDL string', () => {
       const code = generate({ source: SIMPLE_SDL })
-      expect(code).toContain('export type Schema = DefineSchema<{')
+      expect(code).toContain('export type Schema = __Gazania_DefineSchema<{')
       expect(code).toContain(`from 'gazania'`)
     })
 
     it('generates TypeScript from inline SDL', () => {
       const code = generate({ source: SCHEMA_WITH_ENUM })
       expect(code).toContain(`export type MediaType =`)
-      expect(code).toContain(`export type Schema = DefineSchema<{`)
+      expect(code).toContain(`export type Schema = __Gazania_DefineSchema<{`)
     })
 
     it('adds URL module augmentation', () => {
@@ -78,7 +78,7 @@ if (import.meta.vitest) {
     it('generates TypeScript from a GraphQLSchema instance', () => {
       const schema = buildSchema(SIMPLE_SDL)
       const code = generate({ source: schema })
-      expect(code).toContain('export type Schema = DefineSchema<{')
+      expect(code).toContain('export type Schema = __Gazania_DefineSchema<{')
     })
 
     it('passes sourceHash through to output', () => {
@@ -132,6 +132,41 @@ if (import.meta.vitest) {
       const code = generate({ source: sdl })
       expect(code).toContain('/** Currently active */')
       expect(code).toContain('@deprecated Use ACTIVE only')
+    })
+
+    it('emits merged fields, interfaces, union members, enum values, and input fields from type extensions', () => {
+      const sdl = `
+        interface Node { id: ID! }
+        extend interface Node { updatedAt: String }
+
+        type Query { find(input: FindInput!): [Entity!]! }
+        extend type Query { version: Int! }
+
+        type Entity implements Node { id: ID! }
+        extend type Entity implements Node & Timestamped
+        extend type Entity { label: String }
+
+        interface Timestamped { updatedAt: String! }
+
+        union Result = Entity
+        extend union Result = Extra
+        type Extra { name: String! }
+
+        enum Status { ACTIVE }
+        extend enum Status { INACTIVE }
+
+        input FindInput { id: ID }
+        extend input FindInput { email: String }
+      `
+      const code = generate({ source: sdl })
+      expect(code).toContain('version: __Gazania_Field<Scalar_Int>')
+      expect(code).toContain('label: __Gazania_Field<Scalar_String | null>')
+      expect(code).toContain('updatedAt: __Gazania_Field<Scalar_String | null>')
+      expect(code).toContain('email: __Gazania_Input<Scalar_String | null>')
+      expect(code).toContain(`| 'INACTIVE'`)
+      expect(code).toContain('Extra: Type_Extra')
+      // Both Node and Timestamped interfaces should list Entity in their entity map
+      expect(code).toMatch(/type Interface_Timestamped = __Gazania_InterfaceType<'Timestamped',[\s\S]*?Entity: Type_Entity/)
     })
   })
 }

@@ -1,5 +1,5 @@
 import type { TypedGazania } from '../../src/types/builder'
-import type { Input } from '../../src/types/define'
+import type { Input, InputObjectType, ScalarType } from '../../src/types/define'
 import type { ParseObjectSelectionContextField } from '../../src/types/result'
 import type { Exact, FindType, ModifiedName, RequireInput, RequireInputOrVariable, SchemaRequire, Typename, TypenameField, WrapFieldResult } from '../../src/types/utils'
 import type { Variable } from '../../src/types/variable'
@@ -181,6 +181,36 @@ describe('types/utils', () => {
             | null | undefined
         }
         | Variable<'NestedInput!'>
+    >()
+
+    // @oneOf input objects require exactly one non-null field
+    type UserByInput = InputObjectType<'UserByInput', {
+      id: Input<Scalar_ID | null>
+      email: Input<Scalar_String | null>
+    }, true>
+
+    expectTypeOf<RequireInput<Input<UserByInput>>>().toEqualTypeOf<
+      | { id: string | number, email?: never }
+      | { email: string, id?: never }
+    >()
+
+    expectTypeOf<RequireInputOrVariable<Input<UserByInput>>>().toEqualTypeOf<
+      | { id: string | number | Variable<'ID!'>, email?: never }
+      | { email: string | Variable<'String!'>, id?: never }
+      | Variable<'UserByInput!'>
+    >()
+
+    // @oneOf rejects null/undefined even for unknown/nullable custom scalars while preserving nullable list elements
+    type ChoiceInput = InputObjectType<'ChoiceInput', {
+      json: Input<ScalarType<'JSON', unknown, unknown> | null>
+      maybeInt: Input<Scalar_MaybeInt | null>
+      tags: Input<(Scalar_String | null)[] | null>
+    }, true>
+
+    expectTypeOf<RequireInput<Input<ChoiceInput>>>().toEqualTypeOf<
+      | { json: NonNullable<unknown>, maybeInt?: never, tags?: never }
+      | { maybeInt: number, json?: never, tags?: never }
+      | { tags: (string | null | undefined)[] | string, json?: never, maybeInt?: never }
     >()
   })
 

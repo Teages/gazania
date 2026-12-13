@@ -224,4 +224,170 @@ export const check: string | null | undefined = null as unknown as ResultOf<type
 
     expect(diagnosticsOf(fixture)).toEqual([])
   })
+
+  it('handles enum names that match Gazania helper types without identifier collision', () => {
+    const fixture = createFixture({
+      'schema.graphqls': `enum Field {
+  A
+  B
+}
+
+type Query {
+  field: Field
+}
+`,
+      'query.ts': `import type { ResultOf } from 'gazania'
+import type { Field, Schema } from './schema.graphqls'
+import { createGazania } from 'gazania'
+
+const gazania = createGazania({} as Schema)
+const GetField = gazania.query('GetField').select($ => $.select(['field']))
+export const check: Field | null | undefined = null as unknown as ResultOf<typeof GetField>['field']
+`,
+    })
+
+    expect(diagnosticsOf(fixture)).toEqual([])
+  })
+
+  it('supports custom operation root type names declared via schema definition', () => {
+    const fixture = createFixture({
+      'schema.graphqls': `schema {
+  query: Root
+  mutation: Mut
+}
+
+type Root {
+  hello: String!
+}
+
+type Mut {
+  ping: Boolean!
+}
+`,
+      'query.ts': `import type { ResultOf } from 'gazania'
+import type { Schema } from './schema.graphqls'
+import { createGazania } from 'gazania'
+
+const gazania = createGazania({} as Schema)
+const Hello = gazania.query('Hello').select($ => $.select(['hello', '__typename']))
+const Ping = gazania.mutation('Ping').select($ => $.select(['ping', '__typename']))
+export const helloCheck: string = null as unknown as ResultOf<typeof Hello>['hello']
+export const rootTypename: 'Root' = null as unknown as ResultOf<typeof Hello>['__typename']
+export const pingCheck: boolean = null as unknown as ResultOf<typeof Ping>['ping']
+`,
+    })
+
+    expect(diagnosticsOf(fixture)).toEqual([])
+  })
+
+  it('treats non-null arguments and input fields with default values as optional while rejecting null', () => {
+    const validFixture = createFixture({
+      'schema.graphqls': `input FindInput {
+  id: ID! = "default-id"
+}
+
+type Query {
+  find(input: FindInput! = { id: "x" }, limit: Int! = 10, glob: String! = "src/**/*.ts"): String!
+}
+`,
+      'query.ts': `import type { Schema } from './schema.graphqls'
+import { createGazania } from 'gazania'
+
+const gazania = createGazania({} as Schema)
+// Scalar field whose arguments all have defaults can be selected via shorthand
+export const shorthand = gazania.query('Shorthand').select($ => $.select(['find']))
+// Explicit call omitting defaulted arguments or defaulted input fields
+export const omitted = gazania.query('Omitted').select($ => $.select([{
+  find: $ => $.args({ input: {} }),
+}]))
+// Passing a nullable variable to a non-null argument with default value (GraphQL §5.8.5)
+export const nullableVar = gazania.query('NullableVar').vars({ n: 'Int' }).select(($, v) => $.select([{
+  find: $ => $.args({ limit: v.n }),
+}]))
+`,
+    })
+    expect(diagnosticsOf(validFixture)).toEqual([])
+
+    const invalidNullFixture = createFixture({
+      'schema.graphqls': `type Query {
+  find(limit: Int! = 10): String!
+}
+`,
+      'query.ts': `import type { Schema } from './schema.graphqls'
+import { createGazania } from 'gazania'
+
+const gazania = createGazania({} as Schema)
+export const badNull = gazania.query('BadNull').select($ => $.select([{
+  find: $ => $.args({ limit: null }),
+}]))
+`,
+    })
+    const diagnostics = diagnosticsOf(invalidNullFixture)
+    expect(diagnostics.length).toBeGreaterThan(0)
+    expect(diagnostics.some(d => d.file?.endsWith('query.ts'))).toBe(true)
+  })
+
+  it('enforces @oneOf single non-null field constraint on input objects', () => {
+    const schema = `scalar JSON
+
+input UserByInput @oneOf {
+  id: ID
+  email: String
+  meta: JSON
+  tags: [String]
+}
+
+type Query {
+  user(by: UserByInput!): String
+}
+`
+    const validFixture = createFixture({
+      'schema.graphqls': schema,
+      'query.ts': `import type { Schema } from './schema.graphqls'
+import { createGazania } from 'gazania'
+
+const gazania = createGazania({} as Schema)
+export const byId = gazania.query('ById').select($ => $.select([{
+  user: $ => $.args({ by: { id: '1' } }),
+}]))
+export const byEmail = gazania.query('ByEmail').select($ => $.select([{
+  user: $ => $.args({ by: { email: 'a@example.com' } }),
+}]))
+export const byMeta = gazania.query('ByMeta').select($ => $.select([{
+  user: $ => $.args({ by: { meta: { nested: 1 } } }),
+}]))
+export const byTags = gazania.query('ByTags').select($ => $.select([{
+  user: $ => $.args({ by: { tags: ['a', null] } }),
+}]))
+export const byVar = gazania.query('ByVar').vars({ id: 'ID!' }).select(($, v) => $.select([{
+  user: $ => $.args({ by: { id: v.id } }),
+}]))
+`,
+    })
+    expect(diagnosticsOf(validFixture)).toEqual([])
+
+    for (const invalidArgs of [
+      '{}',
+      '{ id: "1", email: "a@example.com" }',
+      '{ id: null }',
+      '{ meta: null }',
+      '{ meta: undefined }',
+      '{ tags: null }',
+    ]) {
+      const invalidFixture = createFixture({
+        'schema.graphqls': schema,
+        'query.ts': `import type { Schema } from './schema.graphqls'
+import { createGazania } from 'gazania'
+
+const gazania = createGazania({} as Schema)
+export const bad = gazania.query('Bad').select($ => $.select([{
+  user: $ => $.args({ by: ${invalidArgs} }),
+}]))
+`,
+      })
+      const diagnostics = diagnosticsOf(invalidFixture)
+      expect(diagnostics.length).toBeGreaterThan(0)
+      expect(diagnostics.some(d => d.file?.endsWith('query.ts'))).toBe(true)
+    }
+  })
 })

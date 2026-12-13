@@ -30,13 +30,13 @@ describe('transformSchema', () => {
     const { text, diagnostics } = transformSchema(SIMPLE_SDL)
 
     expect(diagnostics).toEqual([])
-    expect(text).toContain(`import type { DefineSchema, EnumType, Field, Input, ObjectType, ScalarType } from 'gazania'`)
-    expect(text).toContain('export type Schema = DefineSchema<{')
+    expect(text).toContain(`import type { DefineSchema as __Gazania_DefineSchema, EnumType as __Gazania_EnumType, Field as __Gazania_Field, Input as __Gazania_Input, ObjectType as __Gazania_ObjectType, ScalarType as __Gazania_ScalarType } from 'gazania'`)
+    expect(text).toContain('export type Schema = __Gazania_DefineSchema<{')
     expect(text).toContain(`Query: Type_Query`)
     expect(text).toContain(`User: Type_User`)
-    expect(text).toContain(`type Type_Query = ObjectType<'Query', {`)
-    expect(text).toContain(`hello: Field<Scalar_String | null>`)
-    expect(text).toContain(`user: Field<Type_User | null, {`)
+    expect(text).toContain(`type Type_Query = __Gazania_ObjectType<'Query', {`)
+    expect(text).toContain(`hello: __Gazania_Field<Scalar_String | null>`)
+    expect(text).toContain(`user: __Gazania_Field<Type_User | null, {`)
   })
 
   it('keeps enum unions and descriptions', () => {
@@ -72,7 +72,7 @@ describe('transformSchema', () => {
       },
     })
 
-    expect(text).toContain(`type Scalar_Date = ScalarType<'Date', string, string>`)
+    expect(text).toContain(`type Scalar_Date = __Gazania_ScalarType<'Date', string, string>`)
   })
 
   it('preserves explicit overrides for built-in scalars such as ID', () => {
@@ -81,7 +81,7 @@ describe('transformSchema', () => {
     })
 
     expect(diagnostics).toEqual([])
-    expect(text).toContain(`type Scalar_ID = ScalarType<'ID', number, number>`)
+    expect(text).toContain(`type Scalar_ID = __Gazania_ScalarType<'ID', number, number>`)
   })
 
   it('reports a syntax error at its offset in the file', () => {
@@ -158,8 +158,8 @@ describe('transformSchema', () => {
     const { text, diagnostics } = transformSchema(sdl)
 
     expect(diagnostics).toEqual([])
-    expect(text).toContain('a: Field<Scalar_String | null>')
-    expect(text).toContain('b: Field<Scalar_Int | null>')
+    expect(text).toContain('a: __Gazania_Field<Scalar_String | null>')
+    expect(text).toContain('b: __Gazania_Field<Scalar_Int | null>')
   })
 
   it('embeds the same canonical schemaHash as computeSchemaSourceHash', async () => {

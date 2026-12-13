@@ -21,23 +21,39 @@ export interface BaseObject<
   __define__?: (Implements: Implements) => Fields
 }
 
+export interface SchemaRoots {
+  query?: string
+  mutation?: string
+  subscription?: string
+}
+
+export interface DefaultSchemaRoots {
+  query: 'Query'
+  mutation: 'Mutation'
+  subscription: 'Subscription'
+}
+
 export interface DefineSchema<
   Namespace extends Record<string, BaseType<any, any>>,
   SchemaHash extends string = string,
+  Roots extends SchemaRoots = DefaultSchemaRoots,
 > {
   '__define__'?: () => Namespace
+  '__roots__'?: () => Roots
   readonly '~schemaHash'?: SchemaHash
 }
 
 export interface Input<
   T,
+  HasDefault extends boolean = false,
 > {
   __define__?: () => T
+  __hasDefault__?: () => HasDefault
 }
 
 export interface Field<
   T,
-  Args extends Record<string, Input<any>> = Record<string, never>,
+  Args extends Record<string, Input<any, any>> = Record<string, never>,
 > {
   __define__?: (args: Args) => T
 }
@@ -81,7 +97,9 @@ export interface InterfaceType<
 
 export interface InputObjectType<
   Name extends string,
-  Fields extends Record<string, Input<any>>,
+  Fields extends Record<string, Input<any, any>>,
+  OneOf extends boolean = false,
 > extends BaseType<'InputObject', Name> {
   __define__?: (fields: Fields) => void
+  __oneOf__?: () => OneOf
 }

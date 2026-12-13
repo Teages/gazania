@@ -1,48 +1,123 @@
 import type { SchemaData } from './parse'
 import type { GenerateConfig } from './schema'
 
+function escapeJsdoc(text: string): string {
+  return text.replaceAll('*/', '*\\/')
+}
+
 /**
- * Generate JSDoc comment lines from optional description and deprecation reason.
- * Returns empty array when neither is present.
+ * Generate JSDoc comment lines from optional description, deprecation reason, and extra tags.
+ * Returns empty array when none are present.
  */
-function jsdoc(description: string | undefined, deprecationReason: string | undefined, indent = ''): string[] {
-  if (!description && deprecationReason === undefined) {
+function jsdoc(
+  description: string | undefined,
+  deprecationReason: string | undefined,
+  indent = '',
+  extraTags: string[] = [],
+): string[] {
+  const safeDescription = description !== undefined
+    ? escapeJsdoc(description)
+    : undefined
+  const tags: string[] = extraTags.map(escapeJsdoc)
+  if (deprecationReason !== undefined) {
+    tags.push(deprecationReason
+      ? `@deprecated ${escapeJsdoc(deprecationReason)}`
+      : '@deprecated')
+  }
+
+  if (!safeDescription && tags.length === 0) {
     return []
   }
 
-  if (description && deprecationReason !== undefined) {
-    return [
-      `${indent}/**`,
-      `${indent} * ${description}`,
-      deprecationReason
-        ? `${indent} * @deprecated ${deprecationReason}`
-        : `${indent} * @deprecated`,
-      `${indent} */`,
-    ]
+  if (!safeDescription && tags.length === 1 && !tags[0]!.includes('\n')) {
+    return [`${indent}/** ${tags[0]} */`]
   }
 
-  if (deprecationReason !== undefined) {
-    return deprecationReason
-      ? [`${indent}/** @deprecated ${deprecationReason} */`]
-      : [`${indent}/** @deprecated */`]
+  if (safeDescription && tags.length === 0 && !safeDescription.includes('\n')) {
+    return [`${indent}/** ${safeDescription} */`]
   }
 
-  if (!description!.includes('\n')) {
-    return [`${indent}/** ${description} */`]
-  }
   const out = [`${indent}/**`]
-  for (const line of description!.split('\n')) {
-    out.push(`${indent} * ${line}`)
+  if (safeDescription) {
+    for (const line of safeDescription.split('\n')) {
+      out.push(`${indent} * ${line}`)
+    }
+  }
+  for (const tag of tags) {
+    for (const line of tag.split('\n')) {
+      out.push(`${indent} * ${line}`)
+    }
   }
   out.push(`${indent} */`)
   return out
 }
+
+function formatInputField(
+  field: {
+    name: string
+    type: string
+    defaultValue?: string
+    description?: string
+    deprecationReason?: string
+  },
+  nameMap: Map<string, string>,
+  helper: (name: string) => string,
+  indent: string,
+): string[] {
+  const extraTags = field.defaultValue !== undefined
+    ? [`@default ${field.defaultValue}`]
+    : []
+  const doc = jsdoc(field.description, field.deprecationReason, indent, extraTags)
+  const typeArg = modifierToTypeStr(field.type, nameMap)
+  const inputType = field.defaultValue !== undefined
+    ? `${helper('Input')}<${typeArg}, true>`
+    : `${helper('Input')}<${typeArg}>`
+  return [...doc, `${indent}${field.name}: ${inputType}`]
+}
+
+function formatObjectField(
+  field: {
+    name: string
+    res: string
+    args: Array<{
+      name: string
+      type: string
+      defaultValue?: string
+      description?: string
+      deprecationReason?: string
+    }>
+    description?: string
+    deprecationReason?: string
+  },
+  nameMap: Map<string, string>,
+  helper: (name: string) => string,
+): string[] {
+  const doc = jsdoc(field.description, field.deprecationReason, '  ')
+  if (field.args.length > 0) {
+    return [
+      ...doc,
+      `  ${field.name}: ${helper('Field')}<${modifierToTypeStr(field.res, nameMap)}, {`,
+      ...field.args.flatMap(arg => formatInputField(arg, nameMap, helper, '    ')),
+      `  }>`,
+    ]
+  }
+  return [
+    ...doc,
+    `  ${field.name}: ${helper('Field')}<${modifierToTypeStr(field.res, nameMap)}>`,
+  ]
+}
+
+const HELPER_PREFIX = '__Gazania_'
 
 export function printSchema(schemaData: SchemaData, options: Pick<GenerateConfig, 'scalars' | 'url' | 'sourceHash'> = {}): string {
   const lines: string[] = []
   const push = (...strs: string[]) => lines.push(...strs)
 
   const helpers = new Set<string>()
+  const helper = (name: string): string => {
+    helpers.add(name)
+    return `${HELPER_PREFIX}${name}`
+  }
   const nameMap = new Map<string, string>()
 
   // Build name map
@@ -66,11 +141,14 @@ export function printSchema(schemaData: SchemaData, options: Pick<GenerateConfig
   }
 
   // Scalars
-  for (const [name, { input, output }] of Object.entries(schemaData.scalarTypes)) {
-    push(`type ${nameMap.get(name)} = ScalarType<'${name}', ${output}, ${input}>`)
+  for (const [name, { input, output, description, specifiedByUrl }] of Object.entries(schemaData.scalarTypes)) {
+    const extraTags = specifiedByUrl
+      ? [`@see ${specifiedByUrl}`]
+      : []
+    push(...jsdoc(description, undefined, '', extraTags))
+    push(`type ${nameMap.get(name)} = ${helper('ScalarType')}<'${name}', ${output}, ${input}>`)
   }
   if (Object.keys(schemaData.scalarTypes).length) {
-    helpers.add('ScalarType')
     push('')
   }
 
@@ -83,59 +161,36 @@ export function printSchema(schemaData: SchemaData, options: Pick<GenerateConfig
         const doc = jsdoc(v.description, v.deprecationReason, '  ')
         return [...doc, `  | '${v.name}'`]
       }),
-      `type ${nameMap.get(name)} = EnumType<'${name}', ${name}>`,
+      `type ${nameMap.get(name)} = ${helper('EnumType')}<'${name}', ${name}>`,
       '',
     )
-  }
-  if (Object.keys(schemaData.enumTypes).length) {
-    helpers.add('EnumType')
   }
 
   // Input objects
-  for (const [name, { description, args }] of Object.entries(schemaData.inputObjects)) {
-    push(...jsdoc(description, undefined))
+  for (const [name, { description, args, oneOf }] of Object.entries(schemaData.inputObjects)) {
+    const extraTags = oneOf
+      ? ['@oneOf Exactly one field must be provided with a non-null value.']
+      : []
+    push(...jsdoc(description, undefined, '', extraTags))
+    const closing = oneOf
+      ? `}, true>`
+      : `}>`
     push(
-      `type ${nameMap.get(name)} = InputObjectType<'${name}', {`,
-      ...args.flatMap((field) => {
-        const doc = jsdoc(field.description, field.deprecationReason, '  ')
-        return [...doc, `  ${field.name}: Input<${modifierToTypeStr(field.type, nameMap)}>`]
-      }),
-      `}>`,
+      `type ${nameMap.get(name)} = ${helper('InputObjectType')}<'${name}', {`,
+      ...args.flatMap(field => formatInputField(field, nameMap, helper, '  ')),
+      closing,
       '',
     )
-  }
-  if (Object.keys(schemaData.inputObjects).length) {
-    helpers.add('InputObjectType')
-    helpers.add('Input')
   }
 
   // Object types
   for (const [name, { description, fields }] of Object.entries(schemaData.typeObjects)) {
     push(...jsdoc(description, undefined))
-    push(`type ${nameMap.get(name)} = ObjectType<'${name}', {`)
-    for (const { name: fieldName, res, args, description: fieldDesc, deprecationReason } of fields) {
-      const doc = jsdoc(fieldDesc, deprecationReason, '  ')
-      if (Object.keys(args).length > 0) {
-        push(
-          ...doc,
-          `  ${fieldName}: Field<${modifierToTypeStr(res, nameMap)}, {`,
-          ...Object.entries(args).map(
-            ([key, val]) => `    ${key}: Input<${modifierToTypeStr(val, nameMap)}>`,
-          ),
-          `  }>`,
-        )
-        helpers.add('Input')
-      }
-      else {
-        push(...doc)
-        push(`  ${fieldName}: Field<${modifierToTypeStr(res, nameMap)}>`)
-      }
-      helpers.add('Field')
+    push(`type ${nameMap.get(name)} = ${helper('ObjectType')}<'${name}', {`)
+    for (const field of fields) {
+      push(...formatObjectField(field, nameMap, helper))
     }
     push(`}>`, '')
-  }
-  if (Object.keys(schemaData.typeObjects).length) {
-    helpers.add('ObjectType')
   }
 
   // Interface types
@@ -160,20 +215,13 @@ export function printSchema(schemaData: SchemaData, options: Pick<GenerateConfig
 
     push(
       ...jsdoc(description, undefined),
-      `type ${nameMap.get(name)} = InterfaceType<'${name}', {`,
-      ...fields.flatMap(({ name: fn, res, description: fieldDesc, deprecationReason }) => [
-        ...jsdoc(fieldDesc, deprecationReason, '  '),
-        `  ${fn}: Field<${modifierToTypeStr(res, nameMap)}>`,
-      ]),
+      `type ${nameMap.get(name)} = ${helper('InterfaceType')}<'${name}', {`,
+      ...fields.flatMap(field => formatObjectField(field, nameMap, helper)),
       `}, {`,
       ...Array.from(entities).map(k => `  ${k}: ${nameMap.get(k)}`),
       `}>`,
       '',
     )
-  }
-  if (Object.keys(schemaData.interfaceObjects).length) {
-    helpers.add('InterfaceType')
-    helpers.add('Field')
   }
 
   // Union types
@@ -201,20 +249,35 @@ export function printSchema(schemaData: SchemaData, options: Pick<GenerateConfig
 
     push(
       ...jsdoc(description, undefined),
-      `type ${nameMap.get(name)} = UnionType<'${name}', {`,
+      `type ${nameMap.get(name)} = ${helper('UnionType')}<'${name}', {`,
       ...Array.from(entities).map(k => `  ${k}: ${nameMap.get(k)}`),
       `}>`,
       '',
     )
   }
-  if (Object.keys(schemaData.unions).length) {
-    helpers.add('UnionType')
-  }
 
   // Schema declaration
-  if (options.sourceHash) {
+  const customRoots = schemaData.getCustomOperationRoots()
+  if (customRoots) {
+    const hashArg = options.sourceHash
+      ? `'${options.sourceHash}'`
+      : 'string'
+    const rootEntries = (['query', 'mutation', 'subscription'] as const)
+      .filter(op => customRoots[op] !== undefined)
+      .map(op => `${op}: '${customRoots[op]}'`)
+    const rootsArg = rootEntries.length > 0
+      ? `{ ${rootEntries.join(', ')} }`
+      : '{}'
     push(
-      `export type Schema = DefineSchema<{`,
+      `export type Schema = ${helper('DefineSchema')}<{`,
+      ...Array.from(nameMap.entries()).map(([n, tn]) => `  ${n}: ${tn}`),
+      `}, ${hashArg}, ${rootsArg}>`,
+      '',
+    )
+  }
+  else if (options.sourceHash) {
+    push(
+      `export type Schema = ${helper('DefineSchema')}<{`,
       ...Array.from(nameMap.entries()).map(([n, tn]) => `  ${n}: ${tn}`),
       `}, '${options.sourceHash}'>`,
       '',
@@ -222,13 +285,12 @@ export function printSchema(schemaData: SchemaData, options: Pick<GenerateConfig
   }
   else {
     push(
-      `export type Schema = DefineSchema<{`,
+      `export type Schema = ${helper('DefineSchema')}<{`,
       ...Array.from(nameMap.entries()).map(([n, tn]) => `  ${n}: ${tn}`),
       `}>`,
       '',
     )
   }
-  helpers.add('DefineSchema')
 
   // Module augmentation for URL sources
   if (options.url) {
@@ -244,7 +306,7 @@ export function printSchema(schemaData: SchemaData, options: Pick<GenerateConfig
 
   // Prepend imports
   lines.unshift(
-    `import type { ${[...helpers].sort().join(', ')} } from 'gazania'`,
+    `import type { ${[...helpers].sort().map(h => `${h} as ${HELPER_PREFIX}${h}`).join(', ')} } from 'gazania'`,
     '',
   )
 
@@ -321,7 +383,7 @@ if (import.meta.vitest) {
     it('generates DefineSchema export', () => {
       const data = parseSchema(SIMPLE_SDL)
       const code = printSchema(data)
-      expect(code).toContain('export type Schema = DefineSchema<{')
+      expect(code).toContain('export type Schema = __Gazania_DefineSchema<{')
     })
 
     it('generates enum union types', () => {
@@ -330,6 +392,22 @@ if (import.meta.vitest) {
       expect(code).toContain(`export type MediaType =`)
       expect(code).toContain(`| 'ANIME'`)
       expect(code).toContain(`| 'MANGA'`)
+    })
+
+    it('aliases imported helpers so enum names like Field do not collide', () => {
+      const sdl = `
+        enum Field { A }
+        enum Input { B }
+        enum DefineSchema { C }
+        type Query { field(input: Input): Field, schema: DefineSchema }
+      `
+      const data = parseSchema(sdl)
+      const code = printSchema(data)
+      expect(code).toContain('DefineSchema as __Gazania_DefineSchema')
+      expect(code).toContain('Field as __Gazania_Field')
+      expect(code).toContain('Input as __Gazania_Input')
+      expect(code).toContain('export type Field =')
+      expect(code).toContain(`type Enum_Field = __Gazania_EnumType<'Field', Field>`)
     })
 
     it('imports from gazania', () => {
@@ -356,7 +434,7 @@ if (import.meta.vitest) {
       const { parseSchema } = await import('./parse')
       const data = parseSchema(SIMPLE_SDL)
       const code = printSchema(data, { sourceHash: 'sha256:abc123' })
-      expect(code).toContain(`DefineSchema<{`)
+      expect(code).toContain(`__Gazania_DefineSchema<{`)
       expect(code).toContain(`}, 'sha256:abc123'>`)
     })
 
@@ -365,7 +443,100 @@ if (import.meta.vitest) {
       const data = parseSchema(SIMPLE_SDL)
       const code = printSchema(data)
       expect(code).not.toContain(`, 'sha256:`)
-      expect(code).toMatch(/DefineSchema<\{[^>]*\}>/)
+      expect(code).toMatch(/__Gazania_DefineSchema<\{[^>]*\}>/)
+    })
+
+    it('emits custom operation root mapping as third DefineSchema type argument', () => {
+      const sdl = `
+        schema {
+          query: Root
+          mutation: Mut
+        }
+        type Root { hello: String }
+        type Mut { ping: Boolean }
+      `
+      const data = parseSchema(sdl)
+      const code = printSchema(data)
+      expect(code).toContain(`}, string, { query: 'Root', mutation: 'Mut' }>`)
+      expect(code).toContain('Root: Type_Root')
+      expect(code).toContain('Mut: Type_Mut')
+    })
+
+    it('emits both sourceHash and custom operation root mapping when both are present', () => {
+      const sdl = `
+        schema { query: Root }
+        type Root { hello: String }
+      `
+      const data = parseSchema(sdl)
+      const code = printSchema(data, { sourceHash: 'sha256:deadbeef' })
+      expect(code).toContain(`}, 'sha256:deadbeef', { query: 'Root' }>`)
+    })
+
+    it('marks arguments and input fields with default values as optional inputs with @default JSDoc', () => {
+      const sdl = `
+        input FindInput {
+          id: ID! = "x"
+          tag: String
+        }
+        interface Searchable {
+          search(limit: Int! = 20): String
+        }
+        type Query {
+          find(input: FindInput! = { id: "x" }, required: Int!): String
+        }
+      `
+      const data = parseSchema(sdl)
+      const code = printSchema(data)
+      expect(code).toContain(`/** @default "x" */`)
+      expect(code).toContain(`id: __Gazania_Input<Scalar_ID, true>`)
+      expect(code).toContain(`tag: __Gazania_Input<Scalar_String | null>`)
+      expect(code).toContain(`/** @default {id: "x"} */`)
+      expect(code).toContain(`input: __Gazania_Input<Input_FindInput, true>`)
+      expect(code).toContain(`required: __Gazania_Input<Scalar_Int>`)
+      expect(code).toContain(`limit: __Gazania_Input<Scalar_Int, true>`)
+    })
+
+    it('escapes closing comment tokens (*/) inside generated JSDoc tags and descriptions', () => {
+      const sdl = `
+        """Matches globs like src/**/*.ts"""
+        input GlobInput {
+          mime: String! = "*/*"
+        }
+        type Query {
+          glob(pattern: String! = "src/**/*.ts", cron: String! = "*/5 * * * *"): [String!]!
+        }
+      `
+      const data = parseSchema(sdl)
+      const code = printSchema(data)
+      expect(code).toContain('/** Matches globs like src/**\\/*.ts */')
+      expect(code).toContain('/** @default "*\\/*" */')
+      expect(code).toContain('/** @default "src/**\\/*.ts" */')
+      expect(code).toContain('/** @default "*\\/5 * * * *" */')
+    })
+
+    it('emits @see JSDoc for @specifiedBy scalars and models @oneOf input objects', () => {
+      const sdl = `
+        """RFC 3986 URL"""
+        scalar URL @specifiedBy(url: "https://tools.ietf.org/html/rfc3986")
+        scalar GlobSpec @specifiedBy(url: "https://example.com/*/spec")
+        input UserByInput @oneOf {
+          id: ID
+          email: String
+        }
+        type Query {
+          url: URL
+          spec: GlobSpec
+          user(by: UserByInput!): String
+        }
+      `
+      const data = parseSchema(sdl)
+      const code = printSchema(data)
+      expect(code).toContain('* RFC 3986 URL')
+      expect(code).toContain('* @see https://tools.ietf.org/html/rfc3986')
+      expect(code).toContain('/** @see https://example.com/*\\/spec */')
+      expect(code).toContain('/** @oneOf Exactly one field must be provided with a non-null value. */')
+      expect(code).toContain(`type Input_UserByInput = __Gazania_InputObjectType<'UserByInput', {`)
+      expect(code).toContain(`}, true>`)
     })
   })
 }
