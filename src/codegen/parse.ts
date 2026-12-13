@@ -881,7 +881,7 @@ if (import.meta.vitest) {
         {
           name: 'input',
           type: 'FindInput!',
-          defaultValue: '{id: "x", required: "y"}',
+          defaultValue: '{ id: "x", required: "y" }',
           description: undefined,
           deprecationReason: undefined,
         },
