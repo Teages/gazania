@@ -13,14 +13,28 @@ import type {
   NameNode,
   ObjectTypeDefinitionNode,
   ObjectTypeExtensionNode,
+  OperationTypeDefinitionNode,
   ScalarTypeDefinitionNode,
   ScalarTypeExtensionNode,
+  SchemaExtensionNode,
   StringValueNode,
   UnionTypeDefinitionNode,
   UnionTypeExtensionNode,
 } from 'graphql'
 import type { GenerateConfig } from './schema'
 import { Kind, parse, print } from 'graphql'
+
+export interface OperationRootTypes {
+  query?: string
+  mutation?: string
+  subscription?: string
+}
+
+const DEFAULT_ROOT_TYPE_NAMES: Required<OperationRootTypes> = {
+  query: 'Query',
+  mutation: 'Mutation',
+  subscription: 'Subscription',
+}
 
 type TypeExtensionNode
   = | EnumTypeExtensionNode
@@ -100,6 +114,8 @@ export class SchemaData {
   interfaceObjects: Record<string, InterfaceObjectData> = {}
   typeObjects: Record<string, TypeObjectData> = {}
   unions: Record<string, UnionData> = {}
+  hasSchemaDefinition = false
+  operationRoots: OperationRootTypes = {}
 
   constructor(schema: DocumentNode, options?: Pick<GenerateConfig, 'scalars'>) {
     if (schema.kind !== Kind.DOCUMENT) {
@@ -107,9 +123,22 @@ export class SchemaData {
     }
 
     const extensions: TypeExtensionNode[] = []
+    const schemaExtensions: SchemaExtensionNode[] = []
 
     for (const def of schema.definitions) {
       switch (def.kind) {
+        case Kind.SCHEMA_DEFINITION: {
+          if (this.hasSchemaDefinition) {
+            throw new Error('Duplicate schema definition')
+          }
+          this.hasSchemaDefinition = true
+          applyOperationTypes(this.operationRoots, def.operationTypes)
+          break
+        }
+        case Kind.SCHEMA_EXTENSION: {
+          schemaExtensions.push(def)
+          break
+        }
         case Kind.ENUM_TYPE_DEFINITION: {
           const node = parseEnumNode(def)
           if (this.enumTypes[node.name]) {
@@ -199,6 +228,56 @@ export class SchemaData {
     for (const ext of extensions) {
       this.applyTypeExtension(ext)
     }
+
+    // Apply schema extensions onto operation root bindings.
+    const hasSchemaExtOps = schemaExtensions.some(ext => (ext.operationTypes?.length ?? 0) > 0)
+    if (!this.hasSchemaDefinition && hasSchemaExtOps) {
+      // Without an explicit `schema` definition, any root type not overridden by
+      // `extend schema` retains its conventional default name when that type exists.
+      for (const op of ['query', 'mutation', 'subscription'] as const) {
+        const defaultName = DEFAULT_ROOT_TYPE_NAMES[op]
+        if (this.typeObjects[defaultName]) {
+          this.operationRoots[op] = defaultName
+        }
+      }
+    }
+    for (const ext of schemaExtensions) {
+      if (!ext.operationTypes?.length) {
+        continue
+      }
+      for (const opDef of ext.operationTypes) {
+        const op = opDef.operation
+        if (this.operationRoots[op] !== undefined) {
+          throw new Error(`Duplicate operation type "${op}" in schema extension`)
+        }
+        this.operationRoots[op] = parseName(opDef.type.name)
+      }
+    }
+  }
+
+  /**
+   * Returns explicit operation root bindings when they differ in observable
+   * behavior from the default `{ query: 'Query', mutation: 'Mutation', subscription: 'Subscription' }`.
+   */
+  getCustomOperationRoots(): OperationRootTypes | undefined {
+    const hasExplicit = this.hasSchemaDefinition || Object.keys(this.operationRoots).length > 0
+    if (!hasExplicit) {
+      return undefined
+    }
+
+    for (const op of ['query', 'mutation', 'subscription'] as const) {
+      const bound = this.operationRoots[op]
+      const defaultName = DEFAULT_ROOT_TYPE_NAMES[op]
+      if (bound !== undefined && bound !== defaultName) {
+        return this.operationRoots
+      }
+      // If an explicit `schema { ... }` omits e.g. `mutation`, but a `type Mutation`
+      // exists in the namespace, emitting explicit roots prevents falling back to it.
+      if (bound === undefined && this.typeObjects[defaultName]) {
+        return this.operationRoots
+      }
+    }
+    return undefined
   }
 
   private applyTypeExtension(ext: TypeExtensionNode): void {
@@ -268,6 +347,19 @@ export class SchemaData {
         break
       }
     }
+  }
+}
+
+function applyOperationTypes(
+  target: OperationRootTypes,
+  operationTypes: readonly OperationTypeDefinitionNode[] | undefined,
+): void {
+  for (const opDef of operationTypes ?? []) {
+    const op = opDef.operation
+    if (target[op] !== undefined) {
+      throw new Error(`Duplicate operation type "${op}" in schema definition`)
+    }
+    target[op] = parseName(opDef.type.name)
   }
 }
 
@@ -663,6 +755,78 @@ if (import.meta.vitest) {
         .toThrow('Duplicate enum value "A"')
       expect(() => parseSchema('input Filter { a: String }\nextend input Filter { a: Int }\ntype Query { ok: Boolean }'))
         .toThrow('Duplicate input field "a"')
+    })
+
+    it('parses custom operation root types from schema definition and extension', () => {
+      const sdl = `
+        schema {
+          query: Root
+        }
+        extend schema {
+          mutation: Mut
+          subscription: Sub
+        }
+        type Root { hello: String }
+        type Mut { ping: Boolean }
+        type Sub { onPing: Boolean }
+      `
+      const data = parseSchema(sdl)
+      expect(data.hasSchemaDefinition).toBe(true)
+      expect(data.operationRoots).toEqual({
+        query: 'Root',
+        mutation: 'Mut',
+        subscription: 'Sub',
+      })
+      expect(data.getCustomOperationRoots()).toEqual({
+        query: 'Root',
+        mutation: 'Mut',
+        subscription: 'Sub',
+      })
+    })
+
+    it('preserves omission of unreferenced default root types when schema definition is explicit', () => {
+      const sdl = `
+        schema {
+          query: Root
+        }
+        type Root { hello: String }
+        type Mutation { ignored: Boolean }
+      `
+      const data = parseSchema(sdl)
+      expect(data.getCustomOperationRoots()).toEqual({ query: 'Root' })
+    })
+
+    it('omits custom roots when schema definition matches defaults with no shadowed types', () => {
+      const sdl = `
+        schema {
+          query: Query
+        }
+        type Query { hello: String }
+      `
+      const data = parseSchema(sdl)
+      expect(data.getCustomOperationRoots()).toBeUndefined()
+    })
+
+    it('supports extend schema without an explicit schema definition', () => {
+      const sdl = `
+        type Query { hello: String }
+        type Mut { ok: Boolean }
+        extend schema { mutation: Mut }
+      `
+      const data = parseSchema(sdl)
+      expect(data.getCustomOperationRoots()).toEqual({
+        query: 'Query',
+        mutation: 'Mut',
+      })
+    })
+
+    it('throws when extend schema duplicates an implicit default root type', () => {
+      const sdl = `
+        type Query { hello: String }
+        type Root { hi: String }
+        extend schema { query: Root }
+      `
+      expect(() => parseSchema(sdl)).toThrow('Duplicate operation type "query" in schema extension')
     })
   })
 }

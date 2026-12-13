@@ -1,4 +1,5 @@
 import type { OperationTypeObject, ResultOfSection, TypedFragmentBuilder, TypedFragmentBuilderOnType, TypedFragmentBuilderOnTypeWithVar, TypedGazania, TypedOperationBuilderWithoutVars, TypedPartialBuilder, TypedPartialBuilderOnType, TypedPartialBuilderOnTypeWithVar, TypedSectionBuilder, TypedSectionBuilderOnType, TypedSectionBuilderOnTypeWithVar } from '../../src/types/builder'
+import type { DefineSchema, Field, InterfaceType, ObjectType, ScalarType } from '../../src/types/define'
 import type { ResultOf, VariablesOf } from '../../src/types/document'
 import type { RequireVariables } from '../../src/types/variable'
 import type { Schema, Type_Mutation, Type_Query, Type_Subscription } from './schema'
@@ -12,6 +13,45 @@ describe('types/builder', () => {
       .toEqualTypeOf<Type_Mutation>()
     expectTypeOf<OperationTypeObject<Schema, 'Subscription'>>()
       .toEqualTypeOf<Type_Subscription>()
+  })
+
+  test('OperationTypeObject resolves custom operation root names', () => {
+    type ScalarString = ScalarType<'String', string, string>
+    type RootType = ObjectType<'Root', { hello: Field<ScalarString | null> }>
+    type MutType = ObjectType<'Mut', { ping: Field<ScalarString> }>
+    type ShadowedMutation = ObjectType<'Mutation', { nope: Field<ScalarString> }>
+    type CustomSchema = DefineSchema<{
+      String: ScalarString
+      Root: RootType
+      Mut: MutType
+      Mutation: ShadowedMutation
+    }, string, { query: 'Root', mutation: 'Mut' }>
+
+    expectTypeOf<OperationTypeObject<CustomSchema, 'query'>>().toEqualTypeOf<RootType>()
+    expectTypeOf<OperationTypeObject<CustomSchema, 'mutation'>>().toEqualTypeOf<MutType>()
+    expectTypeOf<OperationTypeObject<CustomSchema, 'subscription'>>().toEqualTypeOf<never>()
+
+    type QueryOnlyCustom = DefineSchema<{
+      String: ScalarString
+      Root: RootType
+      Mutation: ShadowedMutation
+    }, string, { query: 'Root' }>
+
+    expectTypeOf<OperationTypeObject<QueryOnlyCustom, 'query'>>().toEqualTypeOf<RootType>()
+    expectTypeOf<OperationTypeObject<QueryOnlyCustom, 'mutation'>>().toEqualTypeOf<never>()
+
+    // Non-ObjectType (e.g. InterfaceType) named Mutation must not resolve as a mutation root
+    type NonObjectMutation = InterfaceType<'Mutation', { id: Field<ScalarString> }, Record<string, never>>
+    type SchemaWithInterfaceMutation = DefineSchema<{
+      String: ScalarString
+      Query: ObjectType<'Query', { hello: Field<ScalarString | null> }>
+      Mutation: NonObjectMutation
+    }>
+    expectTypeOf<OperationTypeObject<SchemaWithInterfaceMutation, 'mutation'>>().toEqualTypeOf<never>()
+
+    const customGazania: TypedGazania<CustomSchema> = null as any
+    const _doc = customGazania.query('Hello').select($ => $.select(['hello', '__typename']))
+    expectTypeOf<ResultOf<typeof _doc>>().toEqualTypeOf<{ hello: string | null | undefined, __typename: 'Root' }>()
   })
 
   test('TypedGazania has all operation methods', () => {

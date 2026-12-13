@@ -21,11 +21,25 @@ export interface BaseObject<
   __define__?: (Implements: Implements) => Fields
 }
 
+export interface SchemaRoots {
+  query?: string
+  mutation?: string
+  subscription?: string
+}
+
+export interface DefaultSchemaRoots {
+  query: 'Query'
+  mutation: 'Mutation'
+  subscription: 'Subscription'
+}
+
 export interface DefineSchema<
   Namespace extends Record<string, BaseType<any, any>>,
   SchemaHash extends string = string,
+  Roots extends SchemaRoots = DefaultSchemaRoots,
 > {
   '__define__'?: () => Namespace
+  '__roots__'?: () => Roots
   readonly '~schemaHash'?: SchemaHash
 }
 

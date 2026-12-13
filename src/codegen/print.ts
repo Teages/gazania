@@ -198,7 +198,25 @@ export function printSchema(schemaData: SchemaData, options: Pick<GenerateConfig
   }
 
   // Schema declaration
-  if (options.sourceHash) {
+  const customRoots = schemaData.getCustomOperationRoots()
+  if (customRoots) {
+    const hashArg = options.sourceHash
+      ? `'${options.sourceHash}'`
+      : 'string'
+    const rootEntries = (['query', 'mutation', 'subscription'] as const)
+      .filter(op => customRoots[op] !== undefined)
+      .map(op => `${op}: '${customRoots[op]}'`)
+    const rootsArg = rootEntries.length > 0
+      ? `{ ${rootEntries.join(', ')} }`
+      : '{}'
+    push(
+      `export type Schema = ${helper('DefineSchema')}<{`,
+      ...Array.from(nameMap.entries()).map(([n, tn]) => `  ${n}: ${tn}`),
+      `}, ${hashArg}, ${rootsArg}>`,
+      '',
+    )
+  }
+  else if (options.sourceHash) {
     push(
       `export type Schema = ${helper('DefineSchema')}<{`,
       ...Array.from(nameMap.entries()).map(([n, tn]) => `  ${n}: ${tn}`),
@@ -367,6 +385,32 @@ if (import.meta.vitest) {
       const code = printSchema(data)
       expect(code).not.toContain(`, 'sha256:`)
       expect(code).toMatch(/__Gazania_DefineSchema<\{[^>]*\}>/)
+    })
+
+    it('emits custom operation root mapping as third DefineSchema type argument', () => {
+      const sdl = `
+        schema {
+          query: Root
+          mutation: Mut
+        }
+        type Root { hello: String }
+        type Mut { ping: Boolean }
+      `
+      const data = parseSchema(sdl)
+      const code = printSchema(data)
+      expect(code).toContain(`}, string, { query: 'Root', mutation: 'Mut' }>`)
+      expect(code).toContain('Root: Type_Root')
+      expect(code).toContain('Mut: Type_Mut')
+    })
+
+    it('emits both sourceHash and custom operation root mapping when both are present', () => {
+      const sdl = `
+        schema { query: Root }
+        type Root { hello: String }
+      `
+      const data = parseSchema(sdl)
+      const code = printSchema(data, { sourceHash: 'sha256:deadbeef' })
+      expect(code).toContain(`}, 'sha256:deadbeef', { query: 'Root' }>`)
     })
   })
 }
