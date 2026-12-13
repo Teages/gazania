@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "scripts": {
     "play": "jiti .",
-    "schema": "gazania"
+    "schema:fetch": "gazania fetch https://graphql.anilist.co -o anilist.graphqls"
   },
   "dependencies": {
     "@teages/oh-my-graphql": "^0.2.0",
