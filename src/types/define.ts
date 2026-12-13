@@ -98,6 +98,8 @@ export interface InterfaceType<
 export interface InputObjectType<
   Name extends string,
   Fields extends Record<string, Input<any, any>>,
+  OneOf extends boolean = false,
 > extends BaseType<'InputObject', Name> {
   __define__?: (fields: Fields) => void
+  __oneOf__?: () => OneOf
 }

@@ -49,6 +49,7 @@ interface ScalarTypeData {
   input: string
   output: string
   description?: string
+  specifiedByUrl?: string
 }
 
 interface EnumValueData {
@@ -83,6 +84,7 @@ interface InputObjectData {
   name: string
   description?: string
   args: InputFieldData[]
+  oneOf?: boolean
 }
 
 interface TypeObjectData {
@@ -338,12 +340,19 @@ export class SchemaData {
           existing.add(field.name)
           target.args.push(field)
         }
+        if (hasDirective(ext.directives, 'oneOf')) {
+          target.oneOf = true
+        }
         break
       }
       case Kind.SCALAR_TYPE_EXTENSION: {
         const target = this.scalarTypes[name]
         if (!target) {
           throw new Error(`Cannot extend scalar type "${name}": base definition does not exist`)
+        }
+        const specifiedByUrl = getSpecifiedByUrl(ext.directives)
+        if (specifiedByUrl !== undefined) {
+          target.specifiedByUrl = specifiedByUrl
         }
         break
       }
@@ -427,6 +436,7 @@ function parseScalarNode(
     input,
     output,
     description: getDescription(def.description),
+    specifiedByUrl: getSpecifiedByUrl(def.directives),
   }
 }
 
@@ -451,6 +461,7 @@ function parseInputObjectNode(def: InputObjectTypeDefinitionNode): InputObjectDa
     name: parseName(def.name),
     description: getDescription(def.description),
     args: parseInputFields(def.fields),
+    oneOf: hasDirective(def.directives, 'oneOf') || undefined,
   }
 }
 
@@ -513,6 +524,29 @@ function getDeprecationReason(directives: readonly ConstDirectiveNode[] | undefi
     return reasonArg ? (reasonArg.value as StringValueNode).value : ''
   }
   return undefined
+}
+
+function getSpecifiedByUrl(directives: readonly ConstDirectiveNode[] | undefined): string | undefined {
+  if (!directives) {
+    return undefined
+  }
+  for (const dir of directives) {
+    if (dir.name.value !== 'specifiedBy') {
+      continue
+    }
+
+    const urlArg = dir.arguments?.find(
+      arg => arg.name.value === 'url' && arg.value.kind === Kind.STRING,
+    )
+    if (urlArg) {
+      return (urlArg.value as StringValueNode).value
+    }
+  }
+  return undefined
+}
+
+function hasDirective(directives: readonly ConstDirectiveNode[] | undefined, name: string): boolean {
+  return directives?.some(dir => dir.name.value === name) ?? false
 }
 
 export function parseSchema(sdl: string, options?: Pick<GenerateConfig, 'scalars'>): SchemaData {
@@ -864,6 +898,30 @@ if (import.meta.vitest) {
       expect(inputFields[0]!.defaultValue).toBe('"default-id"')
       expect(inputFields[1]!.defaultValue).toBe('10')
       expect(inputFields[2]!.defaultValue).toBeUndefined()
+    })
+
+    it('captures @specifiedBy on scalars and @oneOf on input objects', () => {
+      const sdl = `
+        """An RFC 3986 URL"""
+        scalar URL @specifiedBy(url: "https://tools.ietf.org/html/rfc3986")
+        scalar DateTime
+        extend scalar DateTime @specifiedBy(url: "https://scalars.graphql.org/andimarek/date-time")
+
+        input UserByInput @oneOf {
+          id: ID
+          email: String
+        }
+
+        type Query {
+          url: URL
+          now: DateTime
+          user(by: UserByInput!): String
+        }
+      `
+      const data = parseSchema(sdl)
+      expect(data.scalarTypes.URL!.specifiedByUrl).toBe('https://tools.ietf.org/html/rfc3986')
+      expect(data.scalarTypes.DateTime!.specifiedByUrl).toBe('https://scalars.graphql.org/andimarek/date-time')
+      expect(data.inputObjects.UserByInput!.oneOf).toBe(true)
     })
   })
 }

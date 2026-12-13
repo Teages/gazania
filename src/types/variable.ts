@@ -6,7 +6,7 @@ declare const VariableIdentitySymbol: unique symbol
 export type AnyVariables = Record<string, Variable<string>>
 
 export interface Variable<T extends string> {
-  [VariableIdentitySymbol]?: () => T
+  readonly [VariableIdentitySymbol]: () => T
 }
 
 declare const VariableDefResultSymbol: unique symbol

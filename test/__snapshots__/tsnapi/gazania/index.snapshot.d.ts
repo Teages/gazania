@@ -45,8 +45,9 @@ export interface Input<T, HasDefault extends boolean = false> {
   __define__?: () => T;
   __hasDefault__?: () => HasDefault;
 }
-export interface InputObjectType<Name extends string, Fields extends Record<string, Input<any, any>>> extends BaseType<'InputObject', Name> {
+export interface InputObjectType<Name extends string, Fields extends Record<string, Input<any, any>>, OneOf extends boolean = false> extends BaseType<'InputObject', Name> {
   __define__?: (_: Fields) => void;
+  __oneOf__?: () => OneOf;
 }
 export interface InterfaceType<Name extends string, Fields extends Record<string, Field<any, any>>, Implements extends Record<string, BaseObject<any, any, any>>> extends BaseObject<Name, Fields, Implements> {
   __type__?: () => 'Interface';

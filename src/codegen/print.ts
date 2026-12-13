@@ -141,7 +141,11 @@ export function printSchema(schemaData: SchemaData, options: Pick<GenerateConfig
   }
 
   // Scalars
-  for (const [name, { input, output }] of Object.entries(schemaData.scalarTypes)) {
+  for (const [name, { input, output, description, specifiedByUrl }] of Object.entries(schemaData.scalarTypes)) {
+    const extraTags = specifiedByUrl
+      ? [`@see ${specifiedByUrl}`]
+      : []
+    push(...jsdoc(description, undefined, '', extraTags))
     push(`type ${nameMap.get(name)} = ${helper('ScalarType')}<'${name}', ${output}, ${input}>`)
   }
   if (Object.keys(schemaData.scalarTypes).length) {
@@ -163,12 +167,18 @@ export function printSchema(schemaData: SchemaData, options: Pick<GenerateConfig
   }
 
   // Input objects
-  for (const [name, { description, args }] of Object.entries(schemaData.inputObjects)) {
-    push(...jsdoc(description, undefined))
+  for (const [name, { description, args, oneOf }] of Object.entries(schemaData.inputObjects)) {
+    const extraTags = oneOf
+      ? ['@oneOf Exactly one field must be provided with a non-null value.']
+      : []
+    push(...jsdoc(description, undefined, '', extraTags))
+    const closing = oneOf
+      ? `}, true>`
+      : `}>`
     push(
       `type ${nameMap.get(name)} = ${helper('InputObjectType')}<'${name}', {`,
       ...args.flatMap(field => formatInputField(field, nameMap, helper, '  ')),
-      `}>`,
+      closing,
       '',
     )
   }
@@ -502,6 +512,31 @@ if (import.meta.vitest) {
       expect(code).toContain('/** @default "*\\/*" */')
       expect(code).toContain('/** @default "src/**\\/*.ts" */')
       expect(code).toContain('/** @default "*\\/5 * * * *" */')
+    })
+
+    it('emits @see JSDoc for @specifiedBy scalars and models @oneOf input objects', () => {
+      const sdl = `
+        """RFC 3986 URL"""
+        scalar URL @specifiedBy(url: "https://tools.ietf.org/html/rfc3986")
+        scalar GlobSpec @specifiedBy(url: "https://example.com/*/spec")
+        input UserByInput @oneOf {
+          id: ID
+          email: String
+        }
+        type Query {
+          url: URL
+          spec: GlobSpec
+          user(by: UserByInput!): String
+        }
+      `
+      const data = parseSchema(sdl)
+      const code = printSchema(data)
+      expect(code).toContain('* RFC 3986 URL')
+      expect(code).toContain('* @see https://tools.ietf.org/html/rfc3986')
+      expect(code).toContain('/** @see https://example.com/*\\/spec */')
+      expect(code).toContain('/** @oneOf Exactly one field must be provided with a non-null value. */')
+      expect(code).toContain(`type Input_UserByInput = __Gazania_InputObjectType<'UserByInput', {`)
+      expect(code).toContain(`}, true>`)
     })
   })
 }
