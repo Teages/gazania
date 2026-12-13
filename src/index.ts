@@ -23,11 +23,11 @@ export interface Schemas {}
 /** @deprecated Unknown schema — register with the CLI or provide a schema type */
 export interface UnknownSchema extends Gazania {}
 
-export function createGazania(): UnknownSchema
-export function createGazania<T extends DefineSchema<any, any, any>>(schema: T): TypedGazania<T>
+export function createGazania<T extends DefineSchema<any, any, any, any> = never>(): [T] extends [never] ? UnknownSchema : TypedGazania<T>
+export function createGazania<T extends DefineSchema<any, any, any, any>>(schema: T): TypedGazania<T>
 export function createGazania<T extends keyof Schemas>(url: T): TypedGazania<Schemas[T]>
 export function createGazania<T extends string>(url: T): UnknownSchema
-export function createGazania<T extends string | DefineSchema<any, any, any> = string>(_schemaOrUrl?: T) {
+export function createGazania<T extends string | DefineSchema<any, any, any, any> = string>(_schemaOrUrl?: T) {
   return gazania as any
 }
 
@@ -44,6 +44,7 @@ export type {
   BaseObject,
   BaseScalar,
   BaseType,
+  DefaultScalars,
   DefaultSchemaRoots,
   DefineSchema,
   EnumType,
@@ -52,8 +53,10 @@ export type {
   InputObjectType,
   InterfaceType,
   ObjectType,
+  ScalarOverrides,
   ScalarType,
   SchemaRoots,
+  SchemaScalars,
   UnionType,
 } from './types/define'
 

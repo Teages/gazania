@@ -1,5 +1,4 @@
 import type { DocumentNode, GraphQLError } from 'graphql'
-import type { GenerateConfig } from '../codegen'
 import type { MapperDiagnostic, SpanMapping } from './protocol'
 import { createHash } from 'node:crypto'
 import { buildASTSchema, Kind, parse, printSchema, validateSchema } from 'graphql'
@@ -19,11 +18,6 @@ export const DiagnosticCode = {
   /** A `contentMappers` option has an invalid value. */
   InvalidOption: 1003,
 } as const
-
-export interface SchemaTransformOptions {
-  /** Scalar overrides, matching the `scalars` option of the codegen API. */
-  scalars?: GenerateConfig['scalars']
-}
 
 export interface SchemaTransformResult {
   /** Virtual TypeScript module declaring `Schema` and the schema's enums. */
@@ -50,8 +44,8 @@ const EMPTY_MODULE = 'export {}\n'
  * identically to importing a generated schema file, including multi-schema
  * extraction validation via `~schemaHash`.
  */
-export function transformSchema(content: string, options: SchemaTransformOptions = {}): SchemaTransformResult {
-  const { text, diagnostics } = generateModule(content, options)
+export function transformSchema(content: string): SchemaTransformResult {
+  const { text, diagnostics } = generateModule(content)
   return {
     text,
     diagnostics,
@@ -73,7 +67,6 @@ export function transformSchema(content: string, options: SchemaTransformOptions
 
 function generateModule(
   content: string,
-  options: SchemaTransformOptions,
 ): { text: string, diagnostics: MapperDiagnostic[] } {
   const document = parseDocument(content)
   if ('error' in document) {
@@ -131,18 +124,17 @@ function generateModule(
     }
   }
 
-  return generateTypes(canonical, content, options)
+  return generateTypes(canonical, content)
 }
 
 function generateTypes(
   canonicalSDL: string,
   originalContent: string,
-  options: SchemaTransformOptions,
 ): { text: string, diagnostics: MapperDiagnostic[] } {
   try {
     const sourceHash = `sha256:${createHash('sha256').update(canonicalSDL).digest('hex')}`
     return {
-      text: generate({ source: canonicalSDL, scalars: options.scalars, sourceHash }),
+      text: generate({ source: canonicalSDL, sourceHash }),
       diagnostics: [],
     }
   }

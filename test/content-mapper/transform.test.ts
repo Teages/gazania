@@ -30,8 +30,8 @@ describe('transformSchema', () => {
     const { text, diagnostics } = transformSchema(SIMPLE_SDL)
 
     expect(diagnostics).toEqual([])
-    expect(text).toContain(`import type { DefineSchema as __Gazania_DefineSchema, EnumType as __Gazania_EnumType, Field as __Gazania_Field, Input as __Gazania_Input, ObjectType as __Gazania_ObjectType, ScalarType as __Gazania_ScalarType } from 'gazania'`)
-    expect(text).toContain('export type Schema = __Gazania_DefineSchema<{')
+    expect(text).toContain(`import type { DefaultScalars as __Gazania_DefaultScalars, DefaultSchemaRoots as __Gazania_DefaultSchemaRoots, DefineSchema as __Gazania_DefineSchema, EnumType as __Gazania_EnumType, Field as __Gazania_Field, Input as __Gazania_Input, ObjectType as __Gazania_ObjectType, ScalarType as __Gazania_ScalarType } from 'gazania'`)
+    expect(text).toContain('export type Schema<Scalars extends { Int?: unknown, Float?: unknown, String?: unknown, Boolean?: unknown, ID?: unknown } = __Gazania_DefaultScalars> = __Gazania_DefineSchema<{')
     expect(text).toContain(`Query: Type_Query`)
     expect(text).toContain(`User: Type_User`)
     expect(text).toContain(`type Type_Query = __Gazania_ObjectType<'Query', {`)
@@ -64,24 +64,13 @@ describe('transformSchema', () => {
     ])
   })
 
-  it('applies the scalars option', () => {
-    const { text } = transformSchema('scalar Date\ntype Query { now: Date }\n', {
-      scalars: {
-        Date: 'string',
-        JSON: { input: 'unknown', output: 'unknown' },
-      },
-    })
-
-    expect(text).toContain(`type Scalar_Date = __Gazania_ScalarType<'Date', string, string>`)
-  })
-
-  it('preserves explicit overrides for built-in scalars such as ID', () => {
-    const { text, diagnostics } = transformSchema('scalar ID\ntype Query { id: ID }\n', {
-      scalars: { ID: 'number' },
-    })
+  it('exposes custom and built-in scalars in the Schema<Scalars> constraint', () => {
+    const { text, diagnostics } = transformSchema('scalar Date\nscalar JSON\ntype Query { now: Date, meta: JSON }\n')
 
     expect(diagnostics).toEqual([])
-    expect(text).toContain(`type Scalar_ID = __Gazania_ScalarType<'ID', number, number>`)
+    expect(text).toContain(`type Scalar_Date = __Gazania_ScalarType<'Date', unknown, unknown>`)
+    expect(text).toContain(`type Scalar_JSON = __Gazania_ScalarType<'JSON', unknown, unknown>`)
+    expect(text).toContain('export type Schema<Scalars extends { Date?: unknown, JSON?: unknown, Int?: unknown, Float?: unknown, String?: unknown, Boolean?: unknown, ID?: unknown } = __Gazania_DefaultScalars> = __Gazania_DefineSchema<{')
   })
 
   it('reports a syntax error at its offset in the file', () => {
@@ -167,6 +156,6 @@ describe('transformSchema', () => {
     const expectedHash = await computeSchemaSourceHash(SIMPLE_SDL)
 
     expect(diagnostics).toEqual([])
-    expect(text).toContain(`, '${expectedHash}'>`)
+    expect(text).toContain(`, '${expectedHash}', __Gazania_DefaultSchemaRoots, Scalars>`)
   })
 })

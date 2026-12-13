@@ -11,7 +11,6 @@ import type {
   TransformParams,
   TransformResult,
 } from './protocol'
-import type { SchemaTransformOptions } from './transform'
 import { Buffer } from 'node:buffer'
 import process from 'node:process'
 import { setImmediate } from 'node:timers'
@@ -64,10 +63,6 @@ export interface ContentMapperServer {
   dispose: () => void
 }
 
-interface ProjectState {
-  options: SchemaTransformOptions
-}
-
 /**
  * Create a content mapper server on the given streams.
  *
@@ -77,15 +72,11 @@ interface ProjectState {
  * ```
  * Content-Length: 87\r\n\r\n{"jsonrpc":"2.0","id":1,"method":"initialize",...}
  * ```
- *
- * Every project the host opens is remembered by its `projectHandle` so the
- * mapper's tsconfig `options` reach `transform`.
  */
 export function createContentMapperServer(options: ContentMapperServerOptions): ContentMapperServer {
   const diagnosticSource = options.diagnosticSource ?? CONTENT_MAPPER_DIAGNOSTIC_SOURCE
   const preferredEncoding: PositionEncoding = options.positionEncoding ?? 'utf-16'
   const protocolVersion = options.protocolVersion ?? CONTENT_MAPPER_PROTOCOL_VERSION
-  const projects = new Map<string, ProjectState>()
 
   let negotiatedEncoding: PositionEncoding = preferredEncoding
   let pending: Buffer = Buffer.alloc(0)
@@ -215,16 +206,14 @@ export function createContentMapperServer(options: ContentMapperServerOptions): 
   }
 
   function openProject(params: OpenProjectParams): OpenProjectResult {
-    const { options: rawOptions, diagnostics } = normalizeProjectOptions(params.options)
-    projects.set(params.projectHandle, { options: rawOptions })
+    const diagnostics = validateProjectOptions(params.options)
     return diagnostics.length > 0
       ? { optionDiagnostics: diagnostics }
       : {}
   }
 
   function transform(params: TransformParams): TransformResult {
-    const state = projects.get(params.projectHandle)
-    const { text, diagnostics, mappings } = transformSchema(params.content, state?.options)
+    const { text, diagnostics, mappings } = transformSchema(params.content)
     const encodedMappings = negotiatedEncoding === 'utf-8'
       ? mappings.map(mapping => encodeSpanMappingUtf8(mapping, text, params.content))
       : mappings
@@ -257,8 +246,7 @@ export function createContentMapperServer(options: ContentMapperServerOptions): 
           return
         }
         case 'closeProject': {
-          const { projectHandle } = asObject<CloseProjectParams>(params, ['projectHandle'])
-          projects.delete(projectHandle)
+          asObject<CloseProjectParams>(params, ['projectHandle'])
           respond(id, null)
           return
         }
@@ -343,7 +331,6 @@ export function createContentMapperServer(options: ContentMapperServerOptions): 
       return false
     }
     disposed = true
-    projects.clear()
     offListener(options.input, 'data', onData)
     offListener(options.input, 'end', onEnd)
     offListener(options.input, 'close', onEnd)
@@ -397,115 +384,28 @@ export function startContentMapperServer(options: {
   })
 }
 
-/** Convert a tsconfig `contentMappers` `options` object into transform options. */
-export function normalizeProjectOptions(
-  raw: unknown,
-): { options: SchemaTransformOptions, diagnostics: OptionDiagnostic[] } {
+/** Validate tsconfig `contentMappers` `options` (Gazania accepts none; scalars are overridden in TypeScript via `Schema<{ ... }>`). */
+function validateProjectOptions(raw: unknown): OptionDiagnostic[] {
   if (raw === undefined || raw === null) {
-    return { options: {}, diagnostics: [] }
+    return []
   }
   if (typeof raw !== 'object' || Array.isArray(raw)) {
-    return {
-      options: {},
-      diagnostics: [
-        { path: [], messageText: 'Gazania content mapper options must be an object.', code: DiagnosticCode.InvalidOption },
-      ],
-    }
+    return [
+      {
+        path: [],
+        messageText: 'Gazania content mapper does not accept tsconfig options. Override custom scalars in TypeScript via `Schema<{ ... }>`.',
+        code: DiagnosticCode.InvalidOption,
+      },
+    ]
   }
 
-  const diagnostics: OptionDiagnostic[] = []
-  const options: SchemaTransformOptions = {}
-  const { scalars, ...rest } = raw as { scalars?: unknown } & Record<string, unknown>
-
-  if (scalars !== undefined) {
-    const normalizedScalars = normalizeScalars(scalars, diagnostics)
-    if (normalizedScalars !== undefined) {
-      options.scalars = normalizedScalars
-    }
-  }
-
-  for (const key of Object.keys(rest)) {
-    diagnostics.push({
-      path: [key],
-      messageText: `Unknown gazania content mapper option \`${key}\`.`,
-      code: DiagnosticCode.InvalidOption,
-    })
-  }
-
-  return { options, diagnostics }
-}
-
-function normalizeScalars(
-  value: unknown,
-  diagnostics: OptionDiagnostic[],
-): SchemaTransformOptions['scalars'] | undefined {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    diagnostics.push({
-      path: ['scalars'],
-      messageText: '`scalars` must map scalar names to a TypeScript type or an `{ input, output }` pair of types.',
-      code: DiagnosticCode.InvalidOption,
-    })
-    return undefined
-  }
-
-  const valid: NonNullable<SchemaTransformOptions['scalars']> = {}
-  let hasValid = false
-
-  for (const [name, entry] of Object.entries(value as Record<string, unknown>)) {
-    if (typeof entry === 'string') {
-      if (entry.trim() === '') {
-        diagnostics.push({
-          path: ['scalars', name],
-          messageText: `Scalar \`${name}\` must map to a non-empty TypeScript type string.`,
-          code: DiagnosticCode.InvalidOption,
-        })
-      }
-      else {
-        valid[name] = entry
-        hasValid = true
-      }
-      continue
-    }
-
-    if (entry !== null && typeof entry === 'object' && !Array.isArray(entry)) {
-      const record = entry as Record<string, unknown>
-      let entryValid = true
-      for (const field of ['input', 'output'] as const) {
-        const fieldValue = record[field]
-        if (typeof fieldValue !== 'string' || fieldValue.trim() === '') {
-          entryValid = false
-          diagnostics.push({
-            path: ['scalars', name, field],
-            messageText: `Scalar \`${name}.${field}\` must be a non-empty TypeScript type string.`,
-            code: DiagnosticCode.InvalidOption,
-          })
-        }
-      }
-      for (const extraKey of Object.keys(record)) {
-        if (extraKey !== 'input' && extraKey !== 'output') {
-          entryValid = false
-          diagnostics.push({
-            path: ['scalars', name, extraKey],
-            messageText: `Unknown option \`${extraKey}\` for scalar \`${name}\`. Expected only \`input\` and \`output\`.`,
-            code: DiagnosticCode.InvalidOption,
-          })
-        }
-      }
-      if (entryValid) {
-        valid[name] = { input: record.input as string, output: record.output as string }
-        hasValid = true
-      }
-      continue
-    }
-
-    diagnostics.push({
-      path: ['scalars', name],
-      messageText: `Scalar \`${name}\` must be a non-empty TypeScript type string or an \`{ input, output }\` object.`,
-      code: DiagnosticCode.InvalidOption,
-    })
-  }
-
-  return hasValid ? valid : undefined
+  return Object.keys(raw as Record<string, unknown>).map(key => ({
+    path: [key],
+    messageText: key === 'scalars'
+      ? 'Unknown gazania content mapper option `scalars`. Override custom scalars in TypeScript via `Schema<{ ... }>` instead.'
+      : `Unknown gazania content mapper option \`${key}\`.`,
+    code: DiagnosticCode.InvalidOption,
+  }))
 }
 
 class InvalidParamsError extends Error {

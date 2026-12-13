@@ -205,21 +205,69 @@ export const gazania = createGazania({} as Schema)
     expect(allDiagnostics.some(diagnostic => diagnostic.code === 2304)).toBe(false)
   })
 
-  it('applies contentMappers options', () => {
+  it('supports per-schema scalar overrides in TypeScript via Schema<{ ... }>', () => {
     const fixture = createFixture({
-      'schema.graphqls': 'scalar Date\ntype Query { now: Date }\n',
-      'query.ts': `import type { ResultOf } from 'gazania'
-import type { Schema } from './schema.graphqls'
+      'shop.graphqls': `scalar DateTime
+scalar Money
+scalar JSON
+
+type Query {
+  order(since: DateTime!, amount: Money!): Order
+}
+
+type Order {
+  createdAt: DateTime!
+  total: Money!
+  meta: JSON
+}
+`,
+      'blog.graphqls': `scalar DateTime
+
+type Query {
+  post(since: DateTime!): Post
+}
+
+type Post {
+  publishedAt: DateTime!
+}
+`,
+      'query.ts': `import type { ResultOf, VariablesOf } from 'gazania'
+import type { Schema as BlogSchema } from './blog.graphqls'
+import type { Schema as ShopSchema } from './shop.graphqls'
 import { createGazania } from 'gazania'
 
-const gazania = createGazania({} as Schema)
-const Now = gazania.query('Now').select($ => $.select(['now']))
-export const check: string | null | undefined = null as unknown as ResultOf<typeof Now>['now']
+interface Decimal { readonly brand: unique symbol }
+
+const shop = createGazania<ShopSchema<{
+  DateTime: string
+  Money: { input: string | number, output: Decimal }
+  JSON: Record<string, unknown>
+}>>()
+
+const blog = createGazania<BlogSchema<{
+  DateTime: number
+}>>()
+
+const GetOrder = shop.query('GetOrder')
+  .vars({ since: 'DateTime!', amount: 'Money!' })
+  .select(($, vars) => $.select([{
+    order: $ => $.args({ since: vars.since, amount: vars.amount }).select(['createdAt', 'total', 'meta']),
+  }]))
+
+const GetPost = blog.query('GetPost')
+  .vars({ since: 'DateTime!' })
+  .select(($, vars) => $.select([{
+    post: $ => $.args({ since: vars.since }).select(['publishedAt']),
+  }]))
+
+export const shopCreatedAt: string = null as unknown as NonNullable<ResultOf<typeof GetOrder>['order']>['createdAt']
+export const shopTotal: Decimal = null as unknown as NonNullable<ResultOf<typeof GetOrder>['order']>['total']
+export const shopMeta: Record<string, unknown> | null | undefined = null as unknown as NonNullable<ResultOf<typeof GetOrder>['order']>['meta']
+export const shopVars: { since: string, amount: string | number } = null as unknown as VariablesOf<typeof GetOrder>
+
+export const blogPublishedAt: number = null as unknown as NonNullable<ResultOf<typeof GetPost>['post']>['publishedAt']
+export const blogVars: { since: number } = null as unknown as VariablesOf<typeof GetPost>
 `,
-    }, {
-      options: {
-        scalars: { Date: 'string' },
-      },
     })
 
     expect(diagnosticsOf(fixture)).toEqual([])

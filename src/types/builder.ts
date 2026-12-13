@@ -1,4 +1,4 @@
-import type { BaseObject, DefineSchema, ObjectType } from './define'
+import type { BaseObject, DefineSchema, ObjectType, SchemaScalars } from './define'
 import type { DirectiveInput } from './directive'
 import type { TypedDocumentNode } from './document'
 import type { RootDollar, TypedSelectionSet } from './dollar'
@@ -8,9 +8,9 @@ import type { Expand } from './utils'
 import type { AnyVariables, PrepareVariables, RequireVariables, VariablesDefinition } from './variable'
 
 export type OperationTypeObject<
-  Schema extends DefineSchema<any, any, any>,
+  Schema extends DefineSchema<any, any, any, any>,
   Type extends string,
-> = Schema extends DefineSchema<infer Namespace, any, infer Roots>
+> = Schema extends DefineSchema<infer Namespace, any, infer Roots, any>
   ? Type extends 'query' | 'mutation' | 'subscription'
     ? Roots[Type] extends infer TypeName extends string
       ? TypeName extends keyof Namespace
@@ -25,7 +25,7 @@ export type OperationTypeObject<
   : never
 
 export interface TypedOperationBuilderWithoutVars<
-  Schema extends DefineSchema<any, any, any>,
+  Schema extends DefineSchema<any, any, any, any>,
   OpType extends BaseObject<any, any, any>,
 > {
   vars: <const V extends VariablesDefinition<string>>(
@@ -37,7 +37,7 @@ export interface TypedOperationBuilderWithoutVars<
   ) => TypedOperationBuilderWithoutVars<Schema, OpType>
 
   select: <Result>(
-    callback: ($: RootDollar<OpType>) => TypedSelectionSet<Result>,
+    callback: ($: RootDollar<OpType, SchemaScalars<Schema>>) => TypedSelectionSet<Result>,
   ) => TypedDocumentNode<
     Expand<Result>,
     Record<string, never>
@@ -45,7 +45,7 @@ export interface TypedOperationBuilderWithoutVars<
 }
 
 export interface TypedOperationBuilderWithVars<
-  Schema extends DefineSchema<any, any, any>,
+  Schema extends DefineSchema<any, any, any, any>,
   OpType extends BaseObject<any, any, any>,
   V extends VariablesDefinition<string>,
 > {
@@ -55,7 +55,7 @@ export interface TypedOperationBuilderWithVars<
 
   select: <Result>(
     callback: (
-      $: RootDollar<OpType>,
+      $: RootDollar<OpType, SchemaScalars<Schema>>,
       vars: PrepareVariables<V>,
     ) => TypedSelectionSet<Result>,
   ) => TypedDocumentNode<
@@ -64,19 +64,19 @@ export interface TypedOperationBuilderWithVars<
   >
 }
 
-export type FragmentBase<Schema extends DefineSchema<any, any, any>>
-  = Schema extends DefineSchema<infer Namespace, any, any>
+export type FragmentBase<Schema extends DefineSchema<any, any, any, any>>
+  = Schema extends DefineSchema<infer Namespace, any, any, any>
     ? { [K in keyof Namespace as Namespace[K] extends BaseObject<any, any, any> ? K : never]: Namespace[K] }
     : never
 
-export interface TypedFragmentBuilder<Schema extends DefineSchema<any, any, any>> {
+export interface TypedFragmentBuilder<Schema extends DefineSchema<any, any, any, any>> {
   on: <Type extends string & keyof FragmentBase<Schema>>(
     typeName: Type,
   ) => TypedFragmentBuilderOnType<Schema, FragmentBase<Schema>[Type]>
 }
 
 export interface TypedFragmentBuilderOnType<
-  Schema extends DefineSchema<any, any, any>,
+  Schema extends DefineSchema<any, any, any, any>,
   T extends BaseObject<any, any, any>,
 > {
   vars: <const V extends VariablesDefinition<string>>(
@@ -88,7 +88,7 @@ export interface TypedFragmentBuilderOnType<
   ) => TypedFragmentBuilderOnType<Schema, T>
 
   select: <Result>(
-    callback: ($: RootDollar<T>) => TypedSelectionSet<Result>,
+    callback: ($: RootDollar<T, SchemaScalars<Schema>>) => TypedSelectionSet<Result>,
   ) => TypedDocumentNode<
     Expand<Result>,
     Record<string, any>
@@ -96,7 +96,7 @@ export interface TypedFragmentBuilderOnType<
 }
 
 export interface TypedFragmentBuilderOnTypeWithVar<
-  Schema extends DefineSchema<any, any, any>,
+  Schema extends DefineSchema<any, any, any, any>,
   T extends BaseObject<any, any, any>,
   V extends VariablesDefinition<string>,
 > {
@@ -106,7 +106,7 @@ export interface TypedFragmentBuilderOnTypeWithVar<
 
   select: <Result>(
     callback: (
-      $: RootDollar<T>,
+      $: RootDollar<T, SchemaScalars<Schema>>,
       vars: PrepareVariables<V>,
     ) => TypedSelectionSet<Result>,
   ) => TypedDocumentNode<
@@ -116,7 +116,7 @@ export interface TypedFragmentBuilderOnTypeWithVar<
 }
 
 export interface TypedPartialBuilder<
-  Schema extends DefineSchema<any, any, any>,
+  Schema extends DefineSchema<any, any, any, any>,
   Name extends string = string,
 > {
   on: <Type extends string & keyof FragmentBase<Schema>>(
@@ -125,7 +125,7 @@ export interface TypedPartialBuilder<
 }
 
 export interface TypedSectionBuilder<
-  Schema extends DefineSchema<any, any, any>,
+  Schema extends DefineSchema<any, any, any, any>,
   Name extends string = string,
 > {
   on: <Type extends string & keyof FragmentBase<Schema>>(
@@ -134,7 +134,7 @@ export interface TypedSectionBuilder<
 }
 
 export interface TypedSectionBuilderOnType<
-  Schema extends DefineSchema<any, any, any>,
+  Schema extends DefineSchema<any, any, any, any>,
   T extends BaseObject<any, any, any>,
   Name extends string = string,
 > {
@@ -147,27 +147,27 @@ export interface TypedSectionBuilderOnType<
   ) => TypedSectionBuilderOnType<Schema, T, Name>
 
   select: <Result>(
-    callback: ($: RootDollar<T>) => TypedSelectionSet<Result>,
+    callback: ($: RootDollar<T, SchemaScalars<Schema>>) => TypedSelectionSet<Result>,
   ) => TypedSectionPackage<T, Result, AnyVariables, Name>
 }
 
 export interface TypedSectionBuilderOnTypeWithVar<
-  _Schema extends DefineSchema<any, any, any>,
+  Schema extends DefineSchema<any, any, any, any>,
   T extends BaseObject<any, any, any>,
   V extends VariablesDefinition<string>,
   Name extends string = string,
 > {
   directives: (
     fn: (vars: PrepareVariables<V>) => DirectiveInput[],
-  ) => TypedSectionBuilderOnTypeWithVar<_Schema, T, V, Name>
+  ) => TypedSectionBuilderOnTypeWithVar<Schema, T, V, Name>
 
   select: <Result>(
-    callback: ($: RootDollar<T>, vars: PrepareVariables<V>) => TypedSelectionSet<Result>,
+    callback: ($: RootDollar<T, SchemaScalars<Schema>>, vars: PrepareVariables<V>) => TypedSelectionSet<Result>,
   ) => TypedSectionPackage<T, Result, PrepareVariables<V>, Name>
 }
 
 export interface TypedPartialBuilderOnType<
-  Schema extends DefineSchema<any, any, any>,
+  Schema extends DefineSchema<any, any, any, any>,
   T extends BaseObject<any, any, any>,
   Name extends string = string,
 > {
@@ -180,23 +180,23 @@ export interface TypedPartialBuilderOnType<
   ) => TypedPartialBuilderOnType<Schema, T, Name>
 
   select: <Result>(
-    callback: ($: RootDollar<T>) => TypedSelectionSet<Result>,
+    callback: ($: RootDollar<T, SchemaScalars<Schema>>) => TypedSelectionSet<Result>,
   ) => TypedPartialPackage<T, Result, AnyVariables, Name>
 }
 
 export interface TypedPartialBuilderOnTypeWithVar<
-  _Schema extends DefineSchema<any, any, any>,
+  Schema extends DefineSchema<any, any, any, any>,
   T extends BaseObject<any, any, any>,
   V extends VariablesDefinition<string>,
   Name extends string = string,
 > {
   directives: (
     fn: (vars: PrepareVariables<V>) => DirectiveInput[],
-  ) => TypedPartialBuilderOnTypeWithVar<_Schema, T, V, Name>
+  ) => TypedPartialBuilderOnTypeWithVar<Schema, T, V, Name>
 
   select: <Result>(
     callback: (
-      $: RootDollar<T>,
+      $: RootDollar<T, SchemaScalars<Schema>>,
       vars: PrepareVariables<V>,
     ) => TypedSelectionSet<Result>,
   ) => TypedPartialPackage<T, Result, PrepareVariables<V>, Name>
@@ -277,9 +277,9 @@ export interface ReadFragmentFn {
   ): ReadonlyArray<RequireOperationPartialData<T> | null | undefined>
 }
 
-export interface TypedGazania<Schema extends DefineSchema<any, any, any>> {
+export interface TypedGazania<Schema extends DefineSchema<any, any, any, any>> {
   readonly '~isGazania': true
-  readonly '~schemaHash'?: Schema extends DefineSchema<any, infer H, any> ? H : undefined
+  readonly '~schemaHash'?: Schema extends DefineSchema<any, infer H, any, any> ? H : undefined
   'query': (name?: string) => TypedOperationBuilderWithoutVars<Schema, OperationTypeObject<Schema, 'query'>>
   'mutation': (name?: string) => TypedOperationBuilderWithoutVars<Schema, OperationTypeObject<Schema, 'mutation'>>
   'subscription': (name?: string) => TypedOperationBuilderWithoutVars<Schema, OperationTypeObject<Schema, 'subscription'>>
