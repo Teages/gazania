@@ -1,5 +1,5 @@
 import type { TypedGazania } from './builder'
-import type { BaseObject, BaseScalar, BaseType, DefineSchema, Field, Input, InputObjectType, ScalarType } from './define'
+import type { BaseObject, BaseScalar, BaseType, DefaultScalars, DefineSchema, Field, Input, InputObjectType, ResolveScalarInput, ScalarOverrides, ScalarType, SchemaScalars } from './define'
 import type { AcceptVariable } from './variable'
 
 // ---------------------------------------------------------------------------
@@ -68,10 +68,14 @@ export type FlatRecord<T> = T extends { [key: string]: unknown }
   ? { [K in keyof T]: FlatRecord<T[K]> }
   : T
 
+type ShallowFlat<T> = T extends object
+  ? { [K in keyof T]: T[K] }
+  : T
+
 /**
  * Make all properties whose type includes `undefined` optional.
  */
-export type RelaxedOptional<T> = FlatRecord<{
+export type RelaxedOptional<T> = ShallowFlat<{
   [K in keyof T as undefined extends T[K] ? never : K]: T[K]
 } & {
   [K in keyof T as undefined extends T[K] ? K : never]?: T[K]
@@ -130,15 +134,12 @@ export type Trim<T, S extends string = DefaultSpaces>
   = TrimBefore<TrimAfter<T, S>, S>
 
 /**
- * Recursively expand an object type for readable hover info.
+ * Shallowly flatten a GraphQL selection object intersection for readable hover info
+ * without mutating leaf scalar types (classes, branded primitives, recursive JSON, etc.).
  */
-export type Expand<T> = T extends (...args: infer A) => infer R
-  ? (...args: Expand<A>) => Expand<R>
-  : T extends object
-    ? T extends infer O
-      ? { [K in keyof O]: Expand<O[K]> }
-      : never
-    : T
+export type Expand<T> = T extends infer O
+  ? { [K in keyof O]: O[K] }
+  : never
 
 export type MayBePartial<T> = { [K in keyof T]: T[K] | null | undefined }
 
@@ -174,7 +175,7 @@ export type ModifiedName<Modifier extends string>
         : Modifier
 
 export type FindType<Schema, Name extends string>
-  = Schema extends DefineSchema<infer Namespace, any, any>
+  = Schema extends DefineSchema<infer Namespace, any, any, any>
     ? Name extends keyof Namespace
       ? Namespace[Name]
       : never
@@ -225,21 +226,23 @@ type UnpackEnumInput<T> = T extends (() => infer U extends string) ? U : T
  * Handles null propagation, default-value optionality, array coercion
  * (single item accepted for lists), and enum unpacking.
  */
-export type RequireInput<T extends Input<any, any>>
-  = T extends Input<infer FieldType, infer HasDefault>
-    ? HasDefault extends true
-      ? _RequireInputFromType<FieldType> | undefined
-      : _RequireInputFromType<FieldType>
-    : never
+export type RequireInput<
+  T extends Input<any, any>,
+  Scalars extends ScalarOverrides = DefaultScalars,
+> = T extends Input<infer FieldType, infer HasDefault>
+  ? HasDefault extends true
+    ? _RequireInputFromType<FieldType, Scalars> | undefined
+    : _RequireInputFromType<FieldType, Scalars>
+  : never
 
-type _RequireInputFromType<T>
+type _RequireInputFromType<T, Scalars extends ScalarOverrides = DefaultScalars>
   = null extends T
-    ? _RequireInputFromType<NonNullable<T>> | null | undefined
+    ? _RequireInputFromType<NonNullable<T>, Scalars> | null | undefined
     : T extends Array<infer Item>
-      ? _RequireInputFromType<Item> extends never
+      ? _RequireInputFromType<Item, Scalars> extends never
         ? never
-        : Array<_RequireInputFromType<Item>> | _RequireInputBaseValue<NonNullable<Item>>
-      : _RequireInputBaseValue<T>
+        : Array<_RequireInputFromType<Item, Scalars>> | _RequireInputBaseValue<NonNullable<Item>, Scalars>
+      : _RequireInputBaseValue<T, Scalars>
 
 // Strip outer GraphQL nullability from an Input for @oneOf fields (which require a single non-null value)
 type NonNullInput<T extends Input<any, any>>
@@ -249,48 +252,54 @@ type NonNullInput<T extends Input<any, any>>
 
 // Build an exclusive single-key union for GraphQL @oneOf input objects
 type OneOfRecord<T extends Record<string, any>> = {
-  [K in keyof T]: FlatRecord<{ [P in K]: NonNullable<T[K]> } & { [P in Exclude<keyof T, K>]?: never }>
+  [K in keyof T]: ShallowFlat<{ [P in K]: NonNullable<T[K]> } & { [P in Exclude<keyof T, K>]?: never }>
 }[keyof T]
 
 // Resolve the scalar/input-object direct value (no array, no null wrapper)
-type _RequireInputBaseValue<T>
-  = T extends BaseScalar<any, any, infer InputType>
-    ? UnpackEnumInput<InputType>
-    : T extends InputObjectType<any, infer Fields, infer OneOf>
-      ? OneOf extends true
-        ? OneOfRecord<{ [K in keyof Fields]: RequireInput<NonNullInput<Fields[K]>> }>
-        : RelaxedOptional<{ [K in keyof Fields]: RequireInput<Fields[K]> }>
-      : never
+type _RequireInputBaseValue<T, Scalars extends ScalarOverrides = DefaultScalars>
+  = T extends ScalarType<infer Name, any, infer InputType>
+    ? ResolveScalarInput<Scalars, Name, InputType>
+    : T extends BaseScalar<any, any, infer InputType>
+      ? UnpackEnumInput<InputType>
+      : T extends InputObjectType<any, infer Fields, infer OneOf>
+        ? OneOf extends true
+          ? OneOfRecord<{ [K in keyof Fields]: RequireInput<NonNullInput<Fields[K]>, Scalars> }>
+          : RelaxedOptional<{ [K in keyof Fields]: RequireInput<Fields[K], Scalars> }>
+        : never
 
-export type RequireInputOrVariable<T extends Input<any, any>>
-  = T extends Input<infer FieldType, infer HasDefault>
-    ? HasDefault extends true
-      ? _RequireInputOrVariableFromType<FieldType> | AcceptVariable<TypeToModifier<FieldType | null>> | undefined
-      : _RequireInputOrVariableFromType<FieldType> | AcceptVariable<TypeToModifier<FieldType>>
-    : never
+export type RequireInputOrVariable<
+  T extends Input<any, any>,
+  Scalars extends ScalarOverrides = DefaultScalars,
+> = T extends Input<infer FieldType, infer HasDefault>
+  ? HasDefault extends true
+    ? _RequireInputOrVariableFromType<FieldType, Scalars> | AcceptVariable<TypeToModifier<FieldType | null>> | undefined
+    : _RequireInputOrVariableFromType<FieldType, Scalars> | AcceptVariable<TypeToModifier<FieldType>>
+  : never
 
 // Separate recursion path for RequireInputOrVariable:
 // - Keeps packed enum types (functions) instead of unpacking to plain strings
 // - Nested InputObject fields also use RequireInputOrVariable (adds AcceptVariable at each level)
-type _RequireInputOrVariableFromType<T>
+type _RequireInputOrVariableFromType<T, Scalars extends ScalarOverrides = DefaultScalars>
   = null extends T
-    ? _RequireInputOrVariableFromType<NonNullable<T>> | null | undefined
+    ? _RequireInputOrVariableFromType<NonNullable<T>, Scalars> | null | undefined
     : T extends Array<infer Item>
-      ? _RequireInputOrVariableFromType<Item> extends never
+      ? _RequireInputOrVariableFromType<Item, Scalars> extends never
         ? never
-        : Array<_RequireInputOrVariableFromType<Item>> | _RequireInputOrVariableBaseValue<NonNullable<Item>>
-      : _RequireInputOrVariableBaseValue<T>
+        : Array<_RequireInputOrVariableFromType<Item, Scalars>> | _RequireInputOrVariableBaseValue<NonNullable<Item>, Scalars>
+      : _RequireInputOrVariableBaseValue<T, Scalars>
 
-type _RequireInputOrVariableBaseValue<T>
-  = T extends BaseScalar<any, any, infer InputType>
-    ? InputType // keep packed enums as-is (callers can pass factory functions or variables)
-    : T extends InputObjectType<any, infer Fields, infer OneOf>
-      ? OneOf extends true
-        ? OneOfRecord<{ [K in keyof Fields]: RequireInputOrVariable<NonNullInput<Fields[K]>> }>
-        : RelaxedOptional<{ [K in keyof Fields]: RequireInputOrVariable<Fields[K]> }>
-      : never
+type _RequireInputOrVariableBaseValue<T, Scalars extends ScalarOverrides = DefaultScalars>
+  = T extends ScalarType<infer Name, any, infer InputType>
+    ? ResolveScalarInput<Scalars, Name, InputType>
+    : T extends BaseScalar<any, any, infer InputType>
+      ? InputType // keep packed enums as-is (callers can pass factory functions or variables)
+      : T extends InputObjectType<any, infer Fields, infer OneOf>
+        ? OneOf extends true
+          ? OneOfRecord<{ [K in keyof Fields]: RequireInputOrVariable<NonNullInput<Fields[K]>, Scalars> }>
+          : RelaxedOptional<{ [K in keyof Fields]: RequireInputOrVariable<Fields[K], Scalars> }>
+        : never
 
 export type SchemaRequire<Gazania extends TypedGazania<any>, Modifier extends string>
   = Gazania extends TypedGazania<infer Schema>
-    ? RequireInput<Input<ModifierToType<Schema, Modifier>>>
+    ? RequireInput<Input<ModifierToType<Schema, Modifier>>, SchemaScalars<Schema>>
     : never

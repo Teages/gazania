@@ -14,7 +14,7 @@
  * import type { Schema } from './schema.graphqls'
  * import { createGazania } from 'gazania'
  *
- * const gazania = createGazania({} as Schema)
+ * const gazania = createGazania<Schema>()
  * ```
  *
  * Requires TypeScript >= 7.1 and `--runExternalCode` when compiling from the
@@ -53,9 +53,8 @@ export {
   CONTENT_MAPPER_PROTOCOL_VERSION,
   createContentMapperServer,
   JsonRpcErrorCode,
-  normalizeProjectOptions,
   startContentMapperServer,
 } from './server'
 
-export type { SchemaTransformOptions, SchemaTransformResult } from './transform'
+export type { SchemaTransformResult } from './transform'
 export { DiagnosticCode, SCHEMA_EXTENSION, transformSchema } from './transform'

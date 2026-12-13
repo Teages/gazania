@@ -6,7 +6,6 @@ import {
   CONTENT_MAPPER_PROTOCOL_VERSION,
   createContentMapperServer,
   JsonRpcErrorCode,
-  normalizeProjectOptions,
 } from '../../src/content-mapper'
 
 const SDL = 'type Query {\n  hello: String\n}\n'
@@ -126,7 +125,7 @@ describe('content mapper server', () => {
     const response = await harness.next()
     const result = response.result
     expect(result.extension).toBe('.ts')
-    expect(result.text).toContain('export type Schema = __Gazania_DefineSchema<{')
+    expect(result.text).toContain('= __Gazania_DefineSchema<{')
     expect(result.text).toContain(`Query: Type_Query`)
     expect(result.diagnostics).toBeUndefined()
     expect(result.mappings).toEqual([
@@ -141,7 +140,7 @@ describe('content mapper server', () => {
     ])
   })
 
-  it('forwards tsconfig mapper options to the transform', async () => {
+  it('rejects tsconfig mapper options on openProject and directs users to Schema<{ ... }>', async () => {
     harness = createHarness()
     harness.send({
       jsonrpc: '2.0',
@@ -152,22 +151,20 @@ describe('content mapper server', () => {
         projectHandle: 'p',
         options: {
           scalars: { Date: 'string' },
+          typo: true,
         },
       },
     })
-    expect((await harness.next()).result).toEqual({})
 
-    harness.send({
-      jsonrpc: '2.0',
-      id: 2,
-      method: 'transform',
-      params: { fileName: '/tmp/schema.graphqls', content: 'scalar Date\ntype Query { now: Date }\n', projectHandle: 'p' },
-    })
-
-    expect((await harness.next()).result.text).toContain(`__Gazania_ScalarType<'Date', string, string>`)
+    const { result } = await harness.next()
+    expect(result.optionDiagnostics.map((d: any) => d.path)).toEqual([
+      ['scalars'],
+      ['typo'],
+    ])
+    expect(result.optionDiagnostics[0].messageText).toContain('Schema<{ ... }>')
   })
 
-  it('reports invalid mapper options on openProject with precise paths', async () => {
+  it('rejects non-object mapper options on openProject', async () => {
     harness = createHarness()
     harness.send({
       jsonrpc: '2.0',
@@ -176,25 +173,13 @@ describe('content mapper server', () => {
       params: {
         configFileName: '/tmp/tsconfig.json',
         projectHandle: 'p',
-        options: {
-          scalars: {
-            Date: 1,
-            Empty: '   ',
-            Custom: { input: 'string', output: '', extra: true },
-          },
-          typo: true,
-        },
+        options: 'nope',
       },
     })
 
     const { result } = await harness.next()
-    expect(result.optionDiagnostics.map((d: any) => d.path)).toEqual([
-      ['scalars', 'Date'],
-      ['scalars', 'Empty'],
-      ['scalars', 'Custom', 'output'],
-      ['scalars', 'Custom', 'extra'],
-      ['typo'],
-    ])
+    expect(result.optionDiagnostics).toHaveLength(1)
+    expect(result.optionDiagnostics[0].path).toEqual([])
   })
 
   it('negotiates utf-8 positionEncoding and encodes diagnostic and mapping offsets in bytes', async () => {
@@ -305,7 +290,7 @@ describe('content mapper server', () => {
     expect(result.diagnostics[0].code).toBe(1002)
   })
 
-  it('forgets projects when they are closed', async () => {
+  it('handles closeProject cleanly', async () => {
     harness = createHarness()
     harness.send({
       jsonrpc: '2.0',
@@ -314,12 +299,9 @@ describe('content mapper server', () => {
       params: {
         configFileName: '/tmp/tsconfig.json',
         projectHandle: 'p',
-        options: {
-          scalars: { Date: 'string' },
-        },
       },
     })
-    await harness.next()
+    expect((await harness.next()).result).toEqual({})
     harness.send({
       jsonrpc: '2.0',
       id: 2,
@@ -327,14 +309,6 @@ describe('content mapper server', () => {
       params: { projectHandle: 'p' },
     })
     expect((await harness.next()).result).toBeNull()
-
-    harness.send({
-      jsonrpc: '2.0',
-      id: 3,
-      method: 'transform',
-      params: { fileName: '/tmp/schema.graphqls', content: 'scalar Date\ntype Query { now: Date }\n', projectHandle: 'p' },
-    })
-    expect((await harness.next()).result.text).toContain(`__Gazania_ScalarType<'Date', unknown, unknown>`)
   })
 
   it('reassembles requests split across chunks', async () => {
@@ -536,41 +510,5 @@ describe('content mapper server', () => {
     server4.dispose()
     expect(input4.listenerCount('error')).toBe(0)
     expect(output4.listenerCount('error')).toBe(0)
-  })
-})
-
-describe('normalizeProjectOptions', () => {
-  it('accepts missing options', () => {
-    expect(normalizeProjectOptions(undefined)).toEqual({ options: {}, diagnostics: [] })
-  })
-
-  it('accepts string and { input, output } scalars', () => {
-    const { options, diagnostics } = normalizeProjectOptions({
-      scalars: {
-        Date: 'string',
-        JSON: { input: 'unknown', output: 'unknown' },
-      },
-    })
-
-    expect(diagnostics).toEqual([])
-    expect(options.scalars).toEqual({
-      Date: 'string',
-      JSON: { input: 'unknown', output: 'unknown' },
-    })
-  })
-
-  it('keeps valid scalars while reporting invalid siblings', () => {
-    const { options, diagnostics } = normalizeProjectOptions({
-      scalars: { Date: 'string', Bad: '' },
-    })
-    expect(options.scalars).toEqual({ Date: 'string' })
-    expect(diagnostics).toHaveLength(1)
-    expect(diagnostics[0]!.path).toEqual(['scalars', 'Bad'])
-  })
-
-  it('reports non-object options', () => {
-    const { diagnostics } = normalizeProjectOptions('nope')
-    expect(diagnostics).toHaveLength(1)
-    expect(diagnostics[0]!.path).toEqual([])
   })
 })

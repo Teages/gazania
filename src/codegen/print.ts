@@ -257,40 +257,32 @@ export function printSchema(schemaData: SchemaData, options: Pick<GenerateConfig
   }
 
   // Schema declaration
+  const scalarNames = Object.keys(schemaData.scalarTypes)
+  const scalarConstraint = scalarNames.length > 0
+    ? `{ ${scalarNames.map(n => `${n}?: unknown`).join(', ')} }`
+    : helper('ScalarOverrides')
+  const defaultScalars = helper('DefaultScalars')
   const customRoots = schemaData.getCustomOperationRoots()
-  if (customRoots) {
-    const hashArg = options.sourceHash
-      ? `'${options.sourceHash}'`
-      : 'string'
-    const rootEntries = (['query', 'mutation', 'subscription'] as const)
-      .filter(op => customRoots[op] !== undefined)
-      .map(op => `${op}: '${customRoots[op]}'`)
-    const rootsArg = rootEntries.length > 0
-      ? `{ ${rootEntries.join(', ')} }`
-      : '{}'
-    push(
-      `export type Schema = ${helper('DefineSchema')}<{`,
-      ...Array.from(nameMap.entries()).map(([n, tn]) => `  ${n}: ${tn}`),
-      `}, ${hashArg}, ${rootsArg}>`,
-      '',
-    )
-  }
-  else if (options.sourceHash) {
-    push(
-      `export type Schema = ${helper('DefineSchema')}<{`,
-      ...Array.from(nameMap.entries()).map(([n, tn]) => `  ${n}: ${tn}`),
-      `}, '${options.sourceHash}'>`,
-      '',
-    )
-  }
-  else {
-    push(
-      `export type Schema = ${helper('DefineSchema')}<{`,
-      ...Array.from(nameMap.entries()).map(([n, tn]) => `  ${n}: ${tn}`),
-      `}>`,
-      '',
-    )
-  }
+  const hashArg = options.sourceHash
+    ? `'${options.sourceHash}'`
+    : 'string'
+  const rootsArg = customRoots
+    ? (() => {
+        const rootEntries = (['query', 'mutation', 'subscription'] as const)
+          .filter(op => customRoots[op] !== undefined)
+          .map(op => `${op}: '${customRoots[op]}'`)
+        return rootEntries.length > 0
+          ? `{ ${rootEntries.join(', ')} }`
+          : '{}'
+      })()
+    : helper('DefaultSchemaRoots')
+
+  push(
+    `export type Schema<Scalars extends ${scalarConstraint} = ${defaultScalars}> = ${helper('DefineSchema')}<{`,
+    ...Array.from(nameMap.entries()).map(([n, tn]) => `  ${n}: ${tn}`),
+    `}, ${hashArg}, ${rootsArg}, Scalars>`,
+    '',
+  )
 
   // Module augmentation for URL sources
   if (options.url) {
@@ -380,10 +372,11 @@ if (import.meta.vitest) {
   describe('printSchema', async () => {
     const { parseSchema } = await import('./parse')
 
-    it('generates DefineSchema export', () => {
+    it('generates DefineSchema export with optional Scalars generic', () => {
       const data = parseSchema(SIMPLE_SDL)
       const code = printSchema(data)
-      expect(code).toContain('export type Schema = __Gazania_DefineSchema<{')
+      expect(code).toContain('export type Schema<Scalars extends { Int?: unknown, Float?: unknown, String?: unknown, Boolean?: unknown, ID?: unknown } = __Gazania_DefaultScalars> = __Gazania_DefineSchema<{')
+      expect(code).toContain('}, string, __Gazania_DefaultSchemaRoots, Scalars>')
     })
 
     it('generates enum union types', () => {
@@ -435,7 +428,7 @@ if (import.meta.vitest) {
       const data = parseSchema(SIMPLE_SDL)
       const code = printSchema(data, { sourceHash: 'sha256:abc123' })
       expect(code).toContain(`__Gazania_DefineSchema<{`)
-      expect(code).toContain(`}, 'sha256:abc123'>`)
+      expect(code).toContain(`}, 'sha256:abc123', __Gazania_DefaultSchemaRoots, Scalars>`)
     })
 
     it('does not output hash when sourceHash is not provided', async () => {
@@ -443,7 +436,7 @@ if (import.meta.vitest) {
       const data = parseSchema(SIMPLE_SDL)
       const code = printSchema(data)
       expect(code).not.toContain(`, 'sha256:`)
-      expect(code).toMatch(/__Gazania_DefineSchema<\{[^>]*\}>/)
+      expect(code).toContain(`}, string, __Gazania_DefaultSchemaRoots, Scalars>`)
     })
 
     it('emits custom operation root mapping as third DefineSchema type argument', () => {
@@ -457,7 +450,7 @@ if (import.meta.vitest) {
       `
       const data = parseSchema(sdl)
       const code = printSchema(data)
-      expect(code).toContain(`}, string, { query: 'Root', mutation: 'Mut' }>`)
+      expect(code).toContain(`}, string, { query: 'Root', mutation: 'Mut' }, Scalars>`)
       expect(code).toContain('Root: Type_Root')
       expect(code).toContain('Mut: Type_Mut')
     })
@@ -469,7 +462,7 @@ if (import.meta.vitest) {
       `
       const data = parseSchema(sdl)
       const code = printSchema(data, { sourceHash: 'sha256:deadbeef' })
-      expect(code).toContain(`}, 'sha256:deadbeef', { query: 'Root' }>`)
+      expect(code).toContain(`}, 'sha256:deadbeef', { query: 'Root' }, Scalars>`)
     })
 
     it('marks arguments and input fields with default values as optional inputs with @default JSDoc', () => {

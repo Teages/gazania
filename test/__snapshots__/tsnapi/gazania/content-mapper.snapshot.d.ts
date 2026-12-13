@@ -58,9 +58,6 @@ export interface OptionDiagnostic {
   messageText: string;
   code: number;
 }
-export interface SchemaTransformOptions {
-  scalars?: GenerateConfig['scalars'];
-}
 export interface SchemaTransformResult {
   text: string;
   diagnostics: MapperDiagnostic[];
@@ -86,16 +83,12 @@ export type VirtualExtension = '.js' | '.jsx' | '.mjs' | '.cjs' | '.ts' | '.tsx'
 
 // #region Functions
 export declare function createContentMapperServer(_: ContentMapperServerOptions): ContentMapperServer;
-export declare function normalizeProjectOptions(_: unknown): {
-  options: SchemaTransformOptions;
-  diagnostics: OptionDiagnostic[];
-};
 export declare function startContentMapperServer(_?: {
   input?: NodeJS.ReadableStream;
   output?: NodeJS.WritableStream;
   onError?: (_: unknown) => void;
 }): ContentMapperServer;
-export declare function transformSchema(_: string, _?: SchemaTransformOptions): SchemaTransformResult;
+export declare function transformSchema(_: string): SchemaTransformResult;
 // #endregion
 
 // #region Variables
@@ -146,15 +139,6 @@ export declare const spanMapKind: {
 // #endregion
 
 // #region Referenced (internal)
-interface GenerateConfig {
-  source: string | GraphQLSchema;
-  scalars?: Record<string, string | {
-    input: string;
-    output: string;
-  }>;
-  url?: string;
-  sourceHash?: string;
-}
 type SpanMapFeature = number;
 type SpanMapKind = 0 | 1 | 2;
 // #endregion

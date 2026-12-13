@@ -1,4 +1,4 @@
-import type { BaseObject, BaseScalar, BaseType, Field } from './define'
+import type { BaseObject, BaseScalar, BaseType, DefaultScalars, Field, ResolveScalarOutput, ScalarOverrides, ScalarType } from './define'
 import type { ExtractPartialSpreadFragmentRefs, ExtractSectionSpreadResults, OmitPartialSpreadKeys, OmitSectionSpreadKeys } from './masking'
 import type { TypedScalarSelection, TypedSelectionSet } from './selection'
 import type { BaseOf, Expand, FlatRecord, IntersectionAvoidEmpty, MayBePartial, Trim, Typename, UnionToIntersection, Values, WrapFieldResult } from './utils'
@@ -6,31 +6,36 @@ import type { BaseOf, Expand, FlatRecord, IntersectionAvoidEmpty, MayBePartial, 
 export type ParseSelection<
   T extends BaseType<any, any> | undefined,
   Selection,
+  Scalars extends ScalarOverrides = DefaultScalars,
 > = T extends BaseType<any, any>
-  ? Expand<
-    T extends BaseScalar<any, infer Output, any>
+  ? T extends ScalarType<infer Name, infer Output, any>
+    ? Selection extends true
+      ? ResolveScalarOutput<Scalars, Name, Output>
+      : never
+    : T extends BaseScalar<any, infer Output, any>
       ? Selection extends true
         ? Output
         : never
       : T extends BaseObject<any, any, any>
         ? Selection extends Array<any>
-          ? ParseObjectSelection<T, Selection>
+          ? ParseObjectSelection<T, Selection, Scalars>
           : never
         : never
-  >
   : never
 
 export type ParseObjectSelection<
   T extends BaseObject<any, any, any>,
   Selection extends Array<any>,
-> = ParseObjectSelectionContext<T, AnalyzedObjectSelection<Selection>>
+  Scalars extends ScalarOverrides = DefaultScalars,
+> = Expand<ParseObjectSelectionContext<T, AnalyzedObjectSelection<Selection>, Scalars>>
 
 export type ParseObjectSelectionContext<
   T extends BaseObject<any, any, any>,
   Context,
+  Scalars extends ScalarOverrides = DefaultScalars,
 > = Context extends Record<string, any>
   ? (
-    _ParseObjectSelectionContextCore<T, OmitPartialSpreadKeys<OmitSectionSpreadKeys<Context>>>
+    _ParseObjectSelectionContextCore<T, OmitPartialSpreadKeys<OmitSectionSpreadKeys<Context>>, Scalars>
     & ExtractPartialSpreadFragmentRefs<Context>
     & ExtractSectionSpreadResults<Context>)
   : never
@@ -40,11 +45,12 @@ export type ParseObjectSelectionContext<
 type _ParseObjectSelectionContextCore<
   T extends BaseObject<any, any, any>,
   Context,
+  Scalars extends ScalarOverrides = DefaultScalars,
 > = Context extends Record<string, any>
   ? Extract<keyof Context, `... on ${string}` | '...'> extends never
-    ? ParseObjectSelectionContextFields<T, Context>
+    ? ParseObjectSelectionContextFields<T, Context, Scalars>
     : IntersectionAvoidEmpty<
-      ParseObjectSelectionContextFields<T, OmitInlineFragmentKeys<Context>>,
+      ParseObjectSelectionContextFields<T, OmitInlineFragmentKeys<Context>, Scalars>,
       ParseObjectSelectionContextInlineFragments<T, PickInlineFragmentKeys<Context>>
     >
   : never
@@ -59,18 +65,20 @@ type OmitInlineFragmentKeys<T> = {
 export type ParseObjectSelectionContextFields<
   T extends BaseObject<any, any, any>,
   SelectionObject extends Record<string, any>,
+  Scalars extends ScalarOverrides = DefaultScalars,
 > = T extends BaseObject<any, infer Fields, any>
   ? {
       [K in keyof SelectionObject as ParseSelectionName<K & string>['Name']]:
       ParseSelectionName<K & string>['Field'] extends '__typename'
         ? Typename<T>
-        : ParseObjectSelectionContextField<Fields[ParseSelectionName<K & string>['Field']], SelectionObject[K]>
+        : ParseObjectSelectionContextField<Fields[ParseSelectionName<K & string>['Field']], SelectionObject[K], Scalars>
     }
   : never
 
 export type ParseObjectSelectionContextField<
   T extends Field<any, any>,
   Selection,
+  Scalars extends ScalarOverrides = DefaultScalars,
 > = T extends Field<infer FieldType, any>
   ? Selection extends (...args: any) => TypedSelectionSet<infer Result, infer IsOptional>
     ? true extends IsOptional
@@ -78,9 +86,9 @@ export type ParseObjectSelectionContextField<
       : WrapFieldResult<FieldType, Result>
     : Selection extends (...args: any) => TypedScalarSelection<infer IsOptional>
       ? true extends IsOptional
-        ? WrapFieldResult<FieldType, ParseSelection<BaseOf<FieldType>, true>> | null | undefined
-        : WrapFieldResult<FieldType, ParseSelection<BaseOf<FieldType>, true>>
-      : WrapFieldResult<FieldType, ParseSelection<BaseOf<FieldType>, Selection>>
+        ? WrapFieldResult<FieldType, ParseSelection<BaseOf<FieldType>, true, Scalars>> | null | undefined
+        : WrapFieldResult<FieldType, ParseSelection<BaseOf<FieldType>, true, Scalars>>
+      : WrapFieldResult<FieldType, ParseSelection<BaseOf<FieldType>, Selection, Scalars>>
   : never
 
 export type ParseSelectionName<T extends string>

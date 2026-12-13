@@ -1,4 +1,4 @@
-import type { BaseObject } from './define'
+import type { BaseObject, DefaultScalars, ScalarOverrides } from './define'
 import type { DirectiveInput, HasSkipDirective } from './directive'
 import type { EnumFunction } from './enum'
 import type { ObjectSelection } from './prepare'
@@ -47,38 +47,52 @@ export interface ScalarFieldDollarAfterArgs<_Output>
  * The type parameter is the schema type (`BaseObject`), and `.select()`
  * computes the result via `ParseObjectSelection`.
  */
-export interface ObjectFieldDollar<Type extends BaseObject<any, any, any>, Args = Record<string, never>> {
+export interface ObjectFieldDollar<
+  Type extends BaseObject<any, any, any>,
+  Args = Record<string, never>,
+  Scalars extends ScalarOverrides = DefaultScalars,
+> {
   enum: EnumFunction
   args: Args extends Record<string, never>
     ? never
-    : (a: Args) => ObjectFieldDollarAfterArgs<Type>
+    : (a: Args) => ObjectFieldDollarAfterArgs<Type, Scalars>
   directives: <U extends DirectiveInput[]>(...directives: U) =>
   HasSkipDirective<U> extends true
-    ? ObjectFieldDollarAfterDirective<Type, true>
-    : ObjectFieldDollarAfterDirective<Type, false>
-  select: <const T extends ObjectSelection<Type>>(selection: [...(T extends any[] ? T : never)]) =>
-  TypedSelectionSet<ParseObjectSelection<Type, T>, false>
+    ? ObjectFieldDollarAfterDirective<Type, true, Scalars>
+    : ObjectFieldDollarAfterDirective<Type, false, Scalars>
+  select: <const T extends ObjectSelection<Type, Scalars>>(selection: [...(T extends any[] ? T : never)]) =>
+  TypedSelectionSet<ParseObjectSelection<Type, T, Scalars>, false>
 }
 
 // After .args(): no more args/enum, only directives or select.
-export interface ObjectFieldDollarAfterArgs<Type extends BaseObject<any, any, any>> {
+export interface ObjectFieldDollarAfterArgs<
+  Type extends BaseObject<any, any, any>,
+  Scalars extends ScalarOverrides = DefaultScalars,
+> {
   directives: <U extends DirectiveInput[]>(...directives: U) =>
   HasSkipDirective<U> extends true
-    ? ObjectFieldDollarAfterDirective<Type, true>
-    : ObjectFieldDollarAfterDirective<Type, false>
-  select: <const T extends ObjectSelection<Type>>(selection: [...(T extends any[] ? T : never)]) =>
-  TypedSelectionSet<ParseObjectSelection<Type, T>, false>
+    ? ObjectFieldDollarAfterDirective<Type, true, Scalars>
+    : ObjectFieldDollarAfterDirective<Type, false, Scalars>
+  select: <const T extends ObjectSelection<Type, Scalars>>(selection: [...(T extends any[] ? T : never)]) =>
+  TypedSelectionSet<ParseObjectSelection<Type, T, Scalars>, false>
 }
 
 // After .directives(): only .select() remains.
-export interface ObjectFieldDollarAfterDirective<Type extends BaseObject<any, any, any>, IsOptional extends boolean> {
-  select: <const T extends ObjectSelection<Type>>(selection: [...(T extends any[] ? T : never)]) =>
-  TypedSelectionSet<ParseObjectSelection<Type, T>, IsOptional>
+export interface ObjectFieldDollarAfterDirective<
+  Type extends BaseObject<any, any, any>,
+  IsOptional extends boolean,
+  Scalars extends ScalarOverrides = DefaultScalars,
+> {
+  select: <const T extends ObjectSelection<Type, Scalars>>(selection: [...(T extends any[] ? T : never)]) =>
+  TypedSelectionSet<ParseObjectSelection<Type, T, Scalars>, IsOptional>
 }
 
 /** The dollar passed to the `.select()` callback at the root level. */
-export interface RootDollar<Type extends BaseObject<any, any, any>> {
+export interface RootDollar<
+  Type extends BaseObject<any, any, any>,
+  Scalars extends ScalarOverrides = DefaultScalars,
+> {
   readonly enum: EnumFunction
-  select: <const T extends ObjectSelection<Type>>(selection: [...(T extends any[] ? T : never)]) =>
-  TypedSelectionSet<ParseObjectSelection<Type, T>>
+  select: <const T extends ObjectSelection<Type, Scalars>>(selection: [...(T extends any[] ? T : never)]) =>
+  TypedSelectionSet<ParseObjectSelection<Type, T, Scalars>>
 }

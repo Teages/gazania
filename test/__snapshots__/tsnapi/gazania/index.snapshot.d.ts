@@ -17,9 +17,10 @@ export interface DefaultSchemaRoots {
   mutation: 'Mutation';
   subscription: 'Subscription';
 }
-export interface DefineSchema<Namespace extends Record<string, BaseType<any, any>>, SchemaHash extends string = string, Roots extends SchemaRoots = DefaultSchemaRoots> {
+export interface DefineSchema<Namespace extends Record<string, BaseType<any, any>>, SchemaHash extends string = string, Roots extends SchemaRoots = DefaultSchemaRoots, Scalars extends ScalarOverrides = DefaultScalars> {
   '__define__'?: () => Namespace;
   '__roots__'?: () => Roots;
+  '__scalars__'?: () => Scalars;
   readonly '~schemaHash'?: SchemaHash;
 }
 export interface EnumType<Name extends string, Definition extends string> extends BaseScalar<Name, Definition, PackedEnum<Definition>> {
@@ -68,9 +69,9 @@ export interface TypedDocumentNode<Result = Record<string, any>, Variables = Rec
   __apiType?: (_: Variables) => Result;
   __ensureTypesOfVariablesAndResultMatching?: (_: Variables) => Result;
 }
-export interface TypedGazania<Schema extends DefineSchema<any, any, any>> {
+export interface TypedGazania<Schema extends DefineSchema<any, any, any, any>> {
   readonly '~isGazania': true;
-  readonly '~schemaHash'?: Schema extends DefineSchema<any, infer H, any> ? H : undefined;
+  readonly '~schemaHash'?: Schema extends DefineSchema<any, infer H, any, any> ? H : undefined;
   'query': (_?: string) => TypedOperationBuilderWithoutVars<Schema, OperationTypeObject<Schema, 'query'>>;
   'mutation': (_?: string) => TypedOperationBuilderWithoutVars<Schema, OperationTypeObject<Schema, 'mutation'>>;
   'subscription': (_?: string) => TypedOperationBuilderWithoutVars<Schema, OperationTypeObject<Schema, 'subscription'>>;
@@ -87,17 +88,20 @@ export interface UnknownSchema extends Gazania {}
 // #endregion
 
 // #region Types
+export type DefaultScalars = Record<never, never>;
 export type FragmentOf<T> = T extends {
   readonly ' $fragmentOf'?: infer Ref;
 } ? Ref : never;
 export type ResultOf<T> = T extends TypedDocumentNode<infer Result, any> ? Result : unknown;
 export type ResultOfSection<T> = T extends TypedSectionPackage<any, infer Result, any, any> ? Expand<Result> : never;
+export type ScalarOverrides = Record<string, any>;
+export type SchemaScalars<Schema> = Schema extends DefineSchema<any, any, any, infer Scalars> ? Scalars : DefaultScalars;
 export type VariablesOf<T> = T extends TypedDocumentNode<any, infer Variables> ? Variables : unknown;
 // #endregion
 
 // #region Functions
-export declare function createGazania(): UnknownSchema;
-export declare function createGazania<T extends DefineSchema<any, any, any>>(_: T): TypedGazania<T>;
+export declare function createGazania<T extends DefineSchema<any, any, any, any> = never>(): [T] extends [never] ? UnknownSchema : TypedGazania<T>;
+export declare function createGazania<T extends DefineSchema<any, any, any, any>>(_: T): TypedGazania<T>;
 export declare function createGazania<T extends keyof Schemas>(_: T): TypedGazania<Schemas[T]>;
 export declare function createGazania<T extends string>(_: T): UnknownSchema;
 // #endregion
@@ -114,7 +118,7 @@ interface EnumFunction {
 interface EnumFunction$1 {
   <T extends string>(_: T): EnumPackage$1<T>;
 }
-type Expand<T> = T extends ((...args: infer A) => infer R) ? (...args: Expand<A>) => Expand<R> : T extends object ? T extends (infer O) ? { [K in keyof O]: Expand<O[K]>; } : never : T;
+type Expand<T> = T extends (infer O) ? { [K in keyof O]: O[K]; } : never;
 interface FragmentBuilder {
   on: (_: string) => FragmentBuilderOnType;
 }
@@ -123,7 +127,7 @@ interface OperationBuilderWithoutVars {
   directives: (_: () => DirectiveInput$1[]) => OperationBuilderWithoutVars;
   select: (_: SelectCallback) => DocumentNode;
 }
-type OperationTypeObject<Schema extends DefineSchema<any, any, any>, Type extends string> = Schema extends DefineSchema<infer Namespace, any, infer Roots> ? Type extends 'query' | 'mutation' | 'subscription' ? Roots[Type] extends (infer TypeName extends string) ? TypeName extends keyof Namespace ? Namespace[TypeName] extends ObjectType<any, any> ? Namespace[TypeName] : never : never : never : Type extends keyof Namespace ? Namespace[Type] : never : never;
+type OperationTypeObject<Schema extends DefineSchema<any, any, any, any>, Type extends string> = Schema extends DefineSchema<infer Namespace, any, infer Roots, any> ? Type extends 'query' | 'mutation' | 'subscription' ? Roots[Type] extends (infer TypeName extends string) ? TypeName extends keyof Namespace ? Namespace[TypeName] extends ObjectType<any, any> ? Namespace[TypeName] : never : never : never : Type extends keyof Namespace ? Namespace[Type] : never : never;
 type PackedEnum<T extends string> = T extends any ? EnumPackage<T> : never;
 interface PartialBuilder<Name extends string = string> {
   on: (_: string) => PartialBuilderOnType<Name>;
@@ -135,18 +139,18 @@ interface ReadFragmentFn {
   <T extends TypedPartialPackage<any, any, any, any>>(_: T, _: ReadonlyArray<FragmentOf<T> | null | undefined>): ReadonlyArray<RequireOperationPartialData<T> | null | undefined>;
 }
 interface SectionBuilder<Name extends string = string> extends PartialBuilder<Name> {}
-interface TypedFragmentBuilder<Schema extends DefineSchema<any, any, any>> {
+interface TypedFragmentBuilder<Schema extends DefineSchema<any, any, any, any>> {
   on: <Type extends string & keyof FragmentBase<Schema>>(_: Type) => TypedFragmentBuilderOnType<Schema, FragmentBase<Schema>[Type]>;
 }
-interface TypedOperationBuilderWithoutVars<Schema extends DefineSchema<any, any, any>, OpType extends BaseObject<any, any, any>> {
+interface TypedOperationBuilderWithoutVars<Schema extends DefineSchema<any, any, any, any>, OpType extends BaseObject<any, any, any>> {
   vars: <const V extends VariablesDefinition<string>>(_: V) => TypedOperationBuilderWithVars<Schema, OpType, V>;
   directives: (_: () => DirectiveInput[]) => TypedOperationBuilderWithoutVars<Schema, OpType>;
-  select: <Result>(_: (_: RootDollar<OpType>) => TypedSelectionSet<Result>) => TypedDocumentNode<Expand<Result>, Record<string, never>>;
+  select: <Result>(_: (_: RootDollar<OpType, SchemaScalars<Schema>>) => TypedSelectionSet<Result>) => TypedDocumentNode<Expand<Result>, Record<string, never>>;
 }
-interface TypedPartialBuilder<Schema extends DefineSchema<any, any, any>, Name extends string = string> {
+interface TypedPartialBuilder<Schema extends DefineSchema<any, any, any, any>, Name extends string = string> {
   on: <Type extends string & keyof FragmentBase<Schema>>(_: Type) => TypedPartialBuilderOnType<Schema, FragmentBase<Schema>[Type], Name>;
 }
-interface TypedSectionBuilder<Schema extends DefineSchema<any, any, any>, Name extends string = string> {
+interface TypedSectionBuilder<Schema extends DefineSchema<any, any, any, any>, Name extends string = string> {
   on: <Type extends string & keyof FragmentBase<Schema>>(_: Type) => TypedSectionBuilderOnType<Schema, FragmentBase<Schema>[Type], Name>;
 }
 interface TypedSectionPackage<_T extends BaseObject<string, any, any>, _P, _Variables extends AnyVariables, _Name extends string = string> {

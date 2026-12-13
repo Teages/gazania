@@ -33,15 +33,75 @@ export interface DefaultSchemaRoots {
   subscription: 'Subscription'
 }
 
+export type DefaultScalars = Record<never, never>
+
+export type ScalarOverrides = Record<string, any>
+
+type IsAny<T> = 0 extends (1 & T) ? true : false
+
+type IsScalarPair<T>
+  = IsAny<T> extends true
+    ? false
+    : [T] extends [never]
+        ? false
+        : [T] extends [{ readonly input: any, readonly output: any }]
+            ? [keyof T] extends ['input' | 'output']
+                ? ['input' | 'output'] extends [keyof T]
+                    ? true
+                    : false
+                : false
+            : false
+
+export type ScalarOverrideInput<T>
+  = IsScalarPair<T> extends true
+    ? T extends { readonly input: infer I } ? I : never
+    : T
+
+export type ScalarOverrideOutput<T>
+  = IsScalarPair<T> extends true
+    ? T extends { readonly output: infer O } ? O : never
+    : T
+
+export type ResolveScalarInput<
+  Scalars extends ScalarOverrides,
+  Name extends string,
+  Fallback,
+> = IsAny<Scalars> extends true
+  ? Fallback
+  : string extends keyof Scalars
+    ? Fallback
+    : Name extends keyof Scalars
+      ? ScalarOverrideInput<Scalars[Name]>
+      : Fallback
+
+export type ResolveScalarOutput<
+  Scalars extends ScalarOverrides,
+  Name extends string,
+  Fallback,
+> = IsAny<Scalars> extends true
+  ? Fallback
+  : string extends keyof Scalars
+    ? Fallback
+    : Name extends keyof Scalars
+      ? ScalarOverrideOutput<Scalars[Name]>
+      : Fallback
+
 export interface DefineSchema<
   Namespace extends Record<string, BaseType<any, any>>,
   SchemaHash extends string = string,
   Roots extends SchemaRoots = DefaultSchemaRoots,
+  Scalars extends ScalarOverrides = DefaultScalars,
 > {
   '__define__'?: () => Namespace
   '__roots__'?: () => Roots
+  '__scalars__'?: () => Scalars
   readonly '~schemaHash'?: SchemaHash
 }
+
+export type SchemaScalars<Schema>
+  = Schema extends DefineSchema<any, any, any, infer Scalars>
+    ? Scalars
+    : DefaultScalars
 
 export interface Input<
   T,

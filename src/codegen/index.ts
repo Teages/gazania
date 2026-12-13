@@ -59,14 +59,14 @@ if (import.meta.vitest) {
 
     it('generates TypeScript from SDL string', () => {
       const code = generate({ source: SIMPLE_SDL })
-      expect(code).toContain('export type Schema = __Gazania_DefineSchema<{')
+      expect(code).toContain('= __Gazania_DefineSchema<{')
       expect(code).toContain(`from 'gazania'`)
     })
 
     it('generates TypeScript from inline SDL', () => {
       const code = generate({ source: SCHEMA_WITH_ENUM })
       expect(code).toContain(`export type MediaType =`)
-      expect(code).toContain(`export type Schema = __Gazania_DefineSchema<{`)
+      expect(code).toContain(`= __Gazania_DefineSchema<{`)
     })
 
     it('adds URL module augmentation', () => {
@@ -78,12 +78,12 @@ if (import.meta.vitest) {
     it('generates TypeScript from a GraphQLSchema instance', () => {
       const schema = buildSchema(SIMPLE_SDL)
       const code = generate({ source: schema })
-      expect(code).toContain('export type Schema = __Gazania_DefineSchema<{')
+      expect(code).toContain('= __Gazania_DefineSchema<{')
     })
 
     it('passes sourceHash through to output', () => {
       const code = generate({ source: SIMPLE_SDL, sourceHash: 'sha256:test' })
-      expect(code).toContain(`, 'sha256:test'>`)
+      expect(code).toContain(`, 'sha256:test', __Gazania_DefaultSchemaRoots, Scalars>`)
     })
 
     it('outputs JSDoc descriptions on object types and fields', () => {
