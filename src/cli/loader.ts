@@ -70,7 +70,11 @@ async function readFileSDL(filePath: string): Promise<string> {
 
 function jsonToSDL(raw: string): string {
   try {
-    return printSchema(buildClientSchema(JSON.parse(raw) as IntrospectionQuery))
+    const parsed = JSON.parse(raw) as IntrospectionQuery | { data?: IntrospectionQuery }
+    const introspection = 'data' in parsed && parsed.data
+      ? parsed.data
+      : parsed as IntrospectionQuery
+    return printSchema(buildClientSchema(introspection))
   }
   catch (cause) {
     throw new Error('Failed to parse introspection JSON', { cause })
@@ -94,13 +98,12 @@ async function loadFromModule(filePath: string): Promise<string> {
   )
 }
 
-async function introspectFromUrl(
+async function sendIntrospectionRequest(
   url: string,
+  query: string,
   headers?: Record<string, string>,
   method: 'GET' | 'POST' = 'POST',
-): Promise<string> {
-  const query = getIntrospectionQuery()
-
+): Promise<{ ok: boolean, status: number, statusText: string, data?: IntrospectionQuery, errors?: Array<{ message?: string }> }> {
   let response: Response
 
   if (method === 'GET') {
@@ -116,15 +119,62 @@ async function introspectFromUrl(
     })
   }
 
-  if (!response.ok) {
-    throw new Error(`Introspection request failed: ${response.status} ${response.statusText}`)
+  let body: { data?: IntrospectionQuery, errors?: Array<{ message?: string }> } | undefined
+  try {
+    body = await response.json() as { data?: IntrospectionQuery, errors?: Array<{ message?: string }> }
+  }
+  catch {
+    body = undefined
   }
 
-  const { data } = await response.json() as { data: IntrospectionQuery }
+  return {
+    ok: response.ok,
+    status: response.status,
+    statusText: response.statusText,
+    data: body?.data,
+    errors: body?.errors,
+  }
+}
 
-  if (!data) {
-    throw new Error('Introspection response missing "data" field')
+async function introspectFromUrl(
+  url: string,
+  headers?: Record<string, string>,
+  method: 'GET' | 'POST' = 'POST',
+): Promise<string> {
+  const fullQuery = getIntrospectionQuery({
+    specifiedByUrl: true,
+    inputValueDeprecation: true,
+    oneOf: true,
+  })
+  let result = await sendIntrospectionRequest(url, fullQuery, headers, method)
+
+  // Older GraphQL servers may reject newer introspection fields (e.g. `isOneOf`,
+  // `specifiedByURL`, or `inputValueDeprecation`). Fall back to the baseline query
+  // only on HTTP 400 or HTTP 200 GraphQL validation errors (not 401/403/500).
+  if (result.status === 400 || (result.ok && !result.data && (result.errors?.length ?? 0) > 0)) {
+    const fallback = await sendIntrospectionRequest(url, getIntrospectionQuery(), headers, method)
+    if (fallback.ok && fallback.data) {
+      result = fallback
+    }
   }
 
-  return printSchema(buildClientSchema(data))
+  if (!result.ok) {
+    const detail = result.errors?.map(e => e.message).filter(Boolean).join('; ')
+    throw new Error(
+      detail
+        ? `Introspection request failed: ${result.status} ${result.statusText} (${detail})`
+        : `Introspection request failed: ${result.status} ${result.statusText}`,
+    )
+  }
+
+  if (!result.data) {
+    const detail = result.errors?.map(e => e.message).filter(Boolean).join('; ')
+    throw new Error(
+      detail
+        ? `Introspection failed: ${detail}`
+        : 'Introspection response missing "data" field',
+    )
+  }
+
+  return printSchema(buildClientSchema(result.data))
 }
