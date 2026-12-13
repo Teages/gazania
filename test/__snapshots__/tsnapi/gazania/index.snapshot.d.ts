@@ -25,7 +25,7 @@ export interface DefineSchema<Namespace extends Record<string, BaseType<any, any
 export interface EnumType<Name extends string, Definition extends string> extends BaseScalar<Name, Definition, PackedEnum<Definition>> {
   __type__?: () => 'Enum';
 }
-export interface Field<T, Args extends Record<string, Input<any>> = Record<string, never>> {
+export interface Field<T, Args extends Record<string, Input<any, any>> = Record<string, never>> {
   __define__?: (_: Args) => T;
 }
 export interface FragmentRef<Name extends string, _TypeName extends string> {
@@ -41,10 +41,11 @@ export interface Gazania {
   'section': <const Name extends string>(_: Name) => SectionBuilder<Name>;
   'enum': EnumFunction$1;
 }
-export interface Input<T> {
+export interface Input<T, HasDefault extends boolean = false> {
   __define__?: () => T;
+  __hasDefault__?: () => HasDefault;
 }
-export interface InputObjectType<Name extends string, Fields extends Record<string, Input<any>>> extends BaseType<'InputObject', Name> {
+export interface InputObjectType<Name extends string, Fields extends Record<string, Input<any, any>>> extends BaseType<'InputObject', Name> {
   __define__?: (_: Fields) => void;
 }
 export interface InterfaceType<Name extends string, Fields extends Record<string, Field<any, any>>, Implements extends Record<string, BaseObject<any, any, any>>> extends BaseObject<Name, Fields, Implements> {

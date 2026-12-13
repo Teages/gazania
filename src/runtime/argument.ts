@@ -5,11 +5,13 @@ import { Variable } from './variable'
 export type ArgumentMap = Record<string, unknown>
 
 export function parseArguments(args: ArgumentMap): ArgumentNode[] {
-  return Object.entries(args).map(([key, value]) => ({
-    kind: Kind.ARGUMENT,
-    name: { kind: Kind.NAME, value: key },
-    value: parseValue(value),
-  }))
+  return Object.entries(args)
+    .filter(([, value]) => value !== undefined)
+    .map(([key, value]) => ({
+      kind: Kind.ARGUMENT,
+      name: { kind: Kind.NAME, value: key },
+      value: parseValue(value),
+    }))
 }
 
 export function parseValue(value: unknown): ValueNode {
@@ -62,11 +64,13 @@ export function parseValue(value: unknown): ValueNode {
   if (typeof value === 'object') {
     return {
       kind: Kind.OBJECT,
-      fields: Object.entries(value).map(([key, val]) => ({
-        kind: Kind.OBJECT_FIELD,
-        name: { kind: Kind.NAME, value: key },
-        value: parseValue(val),
-      })),
+      fields: Object.entries(value)
+        .filter(([, val]) => val !== undefined)
+        .map(([key, val]) => ({
+          kind: Kind.OBJECT_FIELD,
+          name: { kind: Kind.NAME, value: key },
+          value: parseValue(val),
+        })),
     }
   }
 
@@ -137,6 +141,21 @@ if (import.meta.vitest) {
       expect(nodes).toHaveLength(2)
       expect(nodes[0].name.value).toBe('name')
       expect(nodes[1].name.value).toBe('count')
+    })
+
+    it('parseArguments omits undefined properties while preserving explicit null', () => {
+      const nodes = parseArguments({ a: 1, omitted: undefined, explicitNull: null })
+      expect(nodes.map(n => n.name.value)).toEqual(['a', 'explicitNull'])
+      expect(nodes[1].value.kind).toBe('NullValue')
+    })
+
+    it('parseValue omits undefined input-object fields while preserving null and list positions', () => {
+      const objNode = parseValue({ keep: 'x', omitted: undefined, explicitNull: null }) as any
+      expect(objNode.fields.map((f: any) => f.name.value)).toEqual(['keep', 'explicitNull'])
+      expect(objNode.fields[1].value.kind).toBe('NullValue')
+
+      const listNode = parseValue([1, undefined, null]) as any
+      expect(listNode.values.map((v: any) => v.kind)).toEqual(['IntValue', 'NullValue', 'NullValue'])
     })
   })
 }

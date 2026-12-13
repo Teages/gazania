@@ -1,41 +1,110 @@
 import type { SchemaData } from './parse'
 import type { GenerateConfig } from './schema'
 
+function escapeJsdoc(text: string): string {
+  return text.replaceAll('*/', '*\\/')
+}
+
 /**
- * Generate JSDoc comment lines from optional description and deprecation reason.
- * Returns empty array when neither is present.
+ * Generate JSDoc comment lines from optional description, deprecation reason, and extra tags.
+ * Returns empty array when none are present.
  */
-function jsdoc(description: string | undefined, deprecationReason: string | undefined, indent = ''): string[] {
-  if (!description && deprecationReason === undefined) {
+function jsdoc(
+  description: string | undefined,
+  deprecationReason: string | undefined,
+  indent = '',
+  extraTags: string[] = [],
+): string[] {
+  const safeDescription = description !== undefined
+    ? escapeJsdoc(description)
+    : undefined
+  const tags: string[] = extraTags.map(escapeJsdoc)
+  if (deprecationReason !== undefined) {
+    tags.push(deprecationReason
+      ? `@deprecated ${escapeJsdoc(deprecationReason)}`
+      : '@deprecated')
+  }
+
+  if (!safeDescription && tags.length === 0) {
     return []
   }
 
-  if (description && deprecationReason !== undefined) {
-    return [
-      `${indent}/**`,
-      `${indent} * ${description}`,
-      deprecationReason
-        ? `${indent} * @deprecated ${deprecationReason}`
-        : `${indent} * @deprecated`,
-      `${indent} */`,
-    ]
+  if (!safeDescription && tags.length === 1 && !tags[0]!.includes('\n')) {
+    return [`${indent}/** ${tags[0]} */`]
   }
 
-  if (deprecationReason !== undefined) {
-    return deprecationReason
-      ? [`${indent}/** @deprecated ${deprecationReason} */`]
-      : [`${indent}/** @deprecated */`]
+  if (safeDescription && tags.length === 0 && !safeDescription.includes('\n')) {
+    return [`${indent}/** ${safeDescription} */`]
   }
 
-  if (!description!.includes('\n')) {
-    return [`${indent}/** ${description} */`]
-  }
   const out = [`${indent}/**`]
-  for (const line of description!.split('\n')) {
-    out.push(`${indent} * ${line}`)
+  if (safeDescription) {
+    for (const line of safeDescription.split('\n')) {
+      out.push(`${indent} * ${line}`)
+    }
+  }
+  for (const tag of tags) {
+    for (const line of tag.split('\n')) {
+      out.push(`${indent} * ${line}`)
+    }
   }
   out.push(`${indent} */`)
   return out
+}
+
+function formatInputField(
+  field: {
+    name: string
+    type: string
+    defaultValue?: string
+    description?: string
+    deprecationReason?: string
+  },
+  nameMap: Map<string, string>,
+  helper: (name: string) => string,
+  indent: string,
+): string[] {
+  const extraTags = field.defaultValue !== undefined
+    ? [`@default ${field.defaultValue}`]
+    : []
+  const doc = jsdoc(field.description, field.deprecationReason, indent, extraTags)
+  const typeArg = modifierToTypeStr(field.type, nameMap)
+  const inputType = field.defaultValue !== undefined
+    ? `${helper('Input')}<${typeArg}, true>`
+    : `${helper('Input')}<${typeArg}>`
+  return [...doc, `${indent}${field.name}: ${inputType}`]
+}
+
+function formatObjectField(
+  field: {
+    name: string
+    res: string
+    args: Array<{
+      name: string
+      type: string
+      defaultValue?: string
+      description?: string
+      deprecationReason?: string
+    }>
+    description?: string
+    deprecationReason?: string
+  },
+  nameMap: Map<string, string>,
+  helper: (name: string) => string,
+): string[] {
+  const doc = jsdoc(field.description, field.deprecationReason, '  ')
+  if (field.args.length > 0) {
+    return [
+      ...doc,
+      `  ${field.name}: ${helper('Field')}<${modifierToTypeStr(field.res, nameMap)}, {`,
+      ...field.args.flatMap(arg => formatInputField(arg, nameMap, helper, '    ')),
+      `  }>`,
+    ]
+  }
+  return [
+    ...doc,
+    `  ${field.name}: ${helper('Field')}<${modifierToTypeStr(field.res, nameMap)}>`,
+  ]
 }
 
 const HELPER_PREFIX = '__Gazania_'
@@ -98,10 +167,7 @@ export function printSchema(schemaData: SchemaData, options: Pick<GenerateConfig
     push(...jsdoc(description, undefined))
     push(
       `type ${nameMap.get(name)} = ${helper('InputObjectType')}<'${name}', {`,
-      ...args.flatMap((field) => {
-        const doc = jsdoc(field.description, field.deprecationReason, '  ')
-        return [...doc, `  ${field.name}: ${helper('Input')}<${modifierToTypeStr(field.type, nameMap)}>`]
-      }),
+      ...args.flatMap(field => formatInputField(field, nameMap, helper, '  ')),
       `}>`,
       '',
     )
@@ -111,22 +177,8 @@ export function printSchema(schemaData: SchemaData, options: Pick<GenerateConfig
   for (const [name, { description, fields }] of Object.entries(schemaData.typeObjects)) {
     push(...jsdoc(description, undefined))
     push(`type ${nameMap.get(name)} = ${helper('ObjectType')}<'${name}', {`)
-    for (const { name: fieldName, res, args, description: fieldDesc, deprecationReason } of fields) {
-      const doc = jsdoc(fieldDesc, deprecationReason, '  ')
-      if (Object.keys(args).length > 0) {
-        push(
-          ...doc,
-          `  ${fieldName}: ${helper('Field')}<${modifierToTypeStr(res, nameMap)}, {`,
-          ...Object.entries(args).map(
-            ([key, val]) => `    ${key}: ${helper('Input')}<${modifierToTypeStr(val, nameMap)}>`,
-          ),
-          `  }>`,
-        )
-      }
-      else {
-        push(...doc)
-        push(`  ${fieldName}: ${helper('Field')}<${modifierToTypeStr(res, nameMap)}>`)
-      }
+    for (const field of fields) {
+      push(...formatObjectField(field, nameMap, helper))
     }
     push(`}>`, '')
   }
@@ -154,10 +206,7 @@ export function printSchema(schemaData: SchemaData, options: Pick<GenerateConfig
     push(
       ...jsdoc(description, undefined),
       `type ${nameMap.get(name)} = ${helper('InterfaceType')}<'${name}', {`,
-      ...fields.flatMap(({ name: fn, res, description: fieldDesc, deprecationReason }) => [
-        ...jsdoc(fieldDesc, deprecationReason, '  '),
-        `  ${fn}: ${helper('Field')}<${modifierToTypeStr(res, nameMap)}>`,
-      ]),
+      ...fields.flatMap(field => formatObjectField(field, nameMap, helper)),
       `}, {`,
       ...Array.from(entities).map(k => `  ${k}: ${nameMap.get(k)}`),
       `}>`,
@@ -411,6 +460,48 @@ if (import.meta.vitest) {
       const data = parseSchema(sdl)
       const code = printSchema(data, { sourceHash: 'sha256:deadbeef' })
       expect(code).toContain(`}, 'sha256:deadbeef', { query: 'Root' }>`)
+    })
+
+    it('marks arguments and input fields with default values as optional inputs with @default JSDoc', () => {
+      const sdl = `
+        input FindInput {
+          id: ID! = "x"
+          tag: String
+        }
+        interface Searchable {
+          search(limit: Int! = 20): String
+        }
+        type Query {
+          find(input: FindInput! = { id: "x" }, required: Int!): String
+        }
+      `
+      const data = parseSchema(sdl)
+      const code = printSchema(data)
+      expect(code).toContain(`/** @default "x" */`)
+      expect(code).toContain(`id: __Gazania_Input<Scalar_ID, true>`)
+      expect(code).toContain(`tag: __Gazania_Input<Scalar_String | null>`)
+      expect(code).toContain(`/** @default {id: "x"} */`)
+      expect(code).toContain(`input: __Gazania_Input<Input_FindInput, true>`)
+      expect(code).toContain(`required: __Gazania_Input<Scalar_Int>`)
+      expect(code).toContain(`limit: __Gazania_Input<Scalar_Int, true>`)
+    })
+
+    it('escapes closing comment tokens (*/) inside generated JSDoc tags and descriptions', () => {
+      const sdl = `
+        """Matches globs like src/**/*.ts"""
+        input GlobInput {
+          mime: String! = "*/*"
+        }
+        type Query {
+          glob(pattern: String! = "src/**/*.ts", cron: String! = "*/5 * * * *"): [String!]!
+        }
+      `
+      const data = parseSchema(sdl)
+      const code = printSchema(data)
+      expect(code).toContain('/** Matches globs like src/**\\/*.ts */')
+      expect(code).toContain('/** @default "*\\/*" */')
+      expect(code).toContain('/** @default "src/**\\/*.ts" */')
+      expect(code).toContain('/** @default "*\\/5 * * * *" */')
     })
   })
 }
