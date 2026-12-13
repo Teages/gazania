@@ -9,8 +9,8 @@ Creates a typed GraphQL query builder from a schema definition.
 ### Signatures
 
 ```ts
-function createGazania(): UnknownSchema
-function createGazania<T extends DefineSchema<any, any>>(schema: T): TypedGazania<T>
+function createGazania<T extends DefineSchema<any, any, any, any> = never>(): [T] extends [never] ? UnknownSchema : TypedGazania<T>
+function createGazania<T extends DefineSchema<any, any, any, any>>(schema: T): TypedGazania<T>
 function createGazania<T extends keyof Schemas>(url: T): TypedGazania<Schemas[T]>
 function createGazania<T extends string>(url: T): UnknownSchema
 ```
@@ -19,8 +19,9 @@ function createGazania<T extends string>(url: T): UnknownSchema
 
 | Parameter | Type | Description |
 |---|---|---|
-| `url` | `string` | A registered schema URL (recommended) |
-| `schema` | `DefineSchema<any, any>` | A schema type definition, passed as `{} as Schema` |
+| *(type argument)* | `DefineSchema<any, any, any, any>` | A schema type, passed as `createGazania<Schema>()` (recommended) |
+| `schema` | `DefineSchema<any, any, any, any>` | A schema value, passed as `createGazania({} as Schema)` (supported) |
+| `url` | `string` | A registered schema URL, for schemas generated from a URL |
 
 ### Returns
 
@@ -28,20 +29,46 @@ A `Gazania` object with typed builder methods.
 
 ### Usage
 
+Recommended — pass the schema type argument. It works with `Schema` imported from a `.graphqls` file (TypeScript >= 7.1, no config file) or from a `gazania generate` output file, and it accepts scalar overrides:
+
 ```ts
+import type { Schema } from './schema.graphqls'
 import { createGazania } from 'gazania'
 
-// With registered URL (recommended — no import of generated types needed)
-const gazania = createGazania('https://api.example.com/graphql')
+const gazania = createGazania<Schema>()
 ```
 
 ```ts
-// With schema type (alternative)
+// Custom scalars are overridden on the Schema type, in TypeScript only
+import type { Decimal } from 'decimal.js'
+import type { Schema } from './schema.graphqls'
+
+const gazania = createGazania<Schema<{
+  DateTime: string
+  Money: { input: string | number, output: Decimal }
+}>>()
+```
+
+Supported — pass the schema as a value when you already have one in hand:
+
+```ts
 import type { Schema } from './schema'
+import { createGazania } from 'gazania'
 
 const gazania = createGazania({} as Schema)
+```
 
-// Without schema (untyped)
+URL form — for schema files generated from a URL, which register themselves in the `Schemas` interface:
+
+```ts
+import { createGazania } from 'gazania'
+
+const gazania = createGazania('https://api.example.com/graphql')
+```
+
+Without a schema the builder is untyped (`UnknownSchema`):
+
+```ts
 const gazania = createGazania()
 ```
 
@@ -547,7 +574,7 @@ interface SelectionObject {
 
 ### `Schemas`
 
-Module augmentation interface for registering named schemas:
+Module augmentation interface for registering named schemas. `gazania generate` emits this augmentation in schema files generated from a URL source; `.graphqls` schemas and local-file generated schemas are passed to `createGazania` as a type argument instead.
 
 ```ts
 declare module 'gazania' {
@@ -557,20 +584,32 @@ declare module 'gazania' {
 }
 ```
 
-### `DefineSchema<Namespace, SchemaHash>`
+### `DefineSchema<Namespace, SchemaHash, Roots, Scalars>`
 
-The type emitted by `gazania generate` to represent a GraphQL schema in the TypeScript type system.
+The type that represents a GraphQL schema in the TypeScript type system. It is produced by the `.graphqls` content mapper and by `gazania generate`, so both schema loading modes expose identical types.
 
 - **`Namespace`** — Maps GraphQL type names to their TypeScript representations.
-- **`SchemaHash`** — A schema identity string injected by codegen. This allows Gazania to distinguish operations from different schemas in projects that use multiple schemas. The second parameter has a default value and does not need to be specified manually.
+- **`SchemaHash`** — A schema identity string (defaults to `string`). It lets Gazania distinguish operations from different schemas in projects that use multiple schemas, and drives multi-schema validation in `gazania extract`.
+- **`Roots`** — Maps the `query`/`mutation`/`subscription` operations to their root type names (defaults to `Query`, `Mutation`, `Subscription`).
+- **`Scalars`** — Per-schema custom scalar overrides (defaults to no overrides).
+
+`Schema` is declared generically over the scalar map, so overrides are applied at the builder:
 
 ```ts
-// Generated output (simplified):
-export type Schema = DefineSchema<{
+export type Schema<
+  Scalars extends { DateTime?: unknown } = DefaultScalars,
+> = DefineSchema<{
   Query: Type_Query
   User: Type_User
   // ...
-}, 'sha256:...'>
+}, 'sha256:...', DefaultSchemaRoots, Scalars>
+```
+
+```ts
+import type { Schema } from './schema.graphqls'
+import { createGazania } from 'gazania'
+
+const gazania = createGazania<Schema<{ DateTime: string }>>()
 ```
 
 ---
@@ -693,7 +732,7 @@ Returns `{ errors: ValidationError[], warnings: ValidationWarning[], unmatched: 
 
 - **`unmatched`** — operations or fragments whose `schemaHash` does not match any schema in the map, or entries with no `schemaHash` when typed schemas are expected.
 
-The CLI uses this automatically when a config file defines schemas and `gazania extract` runs without `--schema`.
+The CLI uses this automatically when a config file defines schemas, or when `.graphqls` schemas are auto-discovered through the content mapper, and `gazania extract` runs without `--schema`.
 
 ### Types
 
@@ -777,6 +816,7 @@ The filesystem shape the compiler driver consumes: `ExtractFS` plus optional pat
 |---|---|---|
 | `manifest` | `ExtractManifest` | The extracted manifest containing operations and fragments |
 | `skipped` | `SkippedExtraction[]` | Gazania calls that were detected but not extracted |
+| `schemaFiles` | `string[]` *(optional)* | Schema files (for example `.graphqls`) loaded into the TypeScript program through Gazania's content mapper |
 
 #### `ManifestEntry`
 
@@ -785,7 +825,7 @@ The filesystem shape the compiler driver consumes: `ExtractFS` plus optional pat
 | `body` | `string` | The GraphQL operation or fragment body |
 | `hash` | `string` | Body hash in `algorithm:hex` format |
 | `locs` | `SourceLoc[]` | Source locations where this document was defined |
-| `schemaHash` | `string` *(optional)* | Schema identity hash from generated types |
+| `schemaHash` | `string` *(optional)* | Schema identity hash from the builder's schema type (`.graphqls` content mapper or generated `Schema`) |
 
 #### `ManifestFragmentEntry`
 

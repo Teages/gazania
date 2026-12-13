@@ -13,21 +13,30 @@ Install:
 pnpm add gazania
 ```
 
-Generate types from your schema:
+Enable Gazania's `.graphqls` content mapper in `tsconfig.json` (TypeScript >= 7.1):
 
-```sh
-npx gazania generate --schema https://api.example.com/graphql --output src/schema.ts
+```json
+{
+  "contentMappers": [
+    { "package": "gazania", "extensions": [".graphqls"] }
+  ]
+}
 ```
 
-Or, on TypeScript 7.1+, type a `.graphqls` schema file in place with the built-in content mapper — no generation step. See [Schema Files](https://gazania.teages.dev/guides/schema-files).
+If your schema lives at a remote GraphQL endpoint, fetch it once as SDL:
 
-Build typed queries:
+```sh
+npx gazania fetch https://api.example.com/graphql -o src/schema.graphqls
+```
+
+Import the schema type directly from the `.graphqls` file and build typed queries — no codegen step or config file required:
 
 ```ts
 import type { ResultOf } from 'gazania'
+import type { Schema } from './schema.graphqls'
 import { createGazania } from 'gazania'
 
-const gazania = createGazania('https://api.example.com/graphql')
+const gazania = createGazania<Schema>()
 
 const userQuery = gazania.query('GetUser')
   .vars({ id: 'Int!' })
@@ -44,6 +53,8 @@ const userQuery = gazania.query('GetUser')
 type Result = ResultOf<typeof userQuery>
 // { user: { id: number, name: string, email: string } }
 ```
+
+On TypeScript 5.x or 6.x, use `npx gazania generate --schema https://api.example.com/graphql --output src/schema.ts` instead. See [Workflows](https://gazania.teages.dev/get-started/workflows).
 
 📖 **Full documentation**: [gazania.teages.dev](https://gazania.teages.dev/)
 

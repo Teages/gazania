@@ -1,6 +1,10 @@
 # Config format
 
-Gazania uses a config file for schema generation and query extraction. The config file is a JavaScript or TypeScript module with a default export.
+`gazania.config.ts` is **optional**. With the `.graphqls` content mapper (TypeScript >= 7.1) there is nothing to configure in a file: register the mapper in `tsconfig.json`, import `Schema` from the `.graphqls` file, and overrides go on `Schema<{ ... }>` in TypeScript.
+
+A config file is only needed when you use `gazania generate` (for example on TypeScript 5.x/6.x or to cache pre-generated `.ts` schema types). A valid `gazania.config.ts` always requires a non-empty `schemas` array, and can optionally include an `extract` section to store defaults for `gazania extract`.
+
+The config file is a JavaScript or TypeScript module with a default export.
 
 ## File names
 
@@ -54,9 +58,11 @@ Each entry in the `schemas` array is an independent `SchemaConfig` object and su
 ### `schemas`
 
 - **Type:** `SchemaConfig[]`
-- **Required:** Yes
+- **Required:** Yes (when using a config file)
 
-An array of schema configurations. Each entry defines a GraphQL schema source, an output file path, and optional scalar mappings. See [SchemaConfig options](#schemaconfig-options) below.
+An array of schema configurations used by `gazania generate`. Each entry defines a GraphQL schema source, an output file path, and optional scalar mappings. The same entries are also used by `gazania extract` for `schemaHash`-based validation. See [SchemaConfig options](#schemaconfig-options) below.
+
+When using the `.graphqls` content mapper, you do not need a `gazania.config.ts` file at all — schemas are discovered automatically from the TypeScript program.
 
 ### `extract`
 
@@ -91,7 +97,7 @@ export default defineConfig({
 | `noEmit` | `boolean` | `false` | Suppress manifest output |
 | `ignoreCategories` | `('unresolved' \| 'analysis' \| 'circular')[]` | `[]` | Error categories to ignore |
 
-When a config file defines schemas, `gazania extract` validates extracted operations against the matching schema using each entry's `schemaHash`. This happens automatically — no extra config field is required. Use `--schema` to validate against a single schema instead, or `--strict` to treat deprecated-field warnings as errors.
+When a `gazania.config.ts` file is present, `gazania extract` validates extracted operations against its `schemas` entries using each entry's `schemaHash` (taking precedence over `.graphqls` auto-discovery). Without a config file, `.graphqls` schemas discovered through the content mapper are validated automatically; pass `--schema` to validate against a single schema instead, or `--strict` to treat deprecated-field warnings as errors.
 
 ## SchemaConfig options
 
@@ -260,7 +266,11 @@ export default defineConfig({
 - **Type:** `Record<string, string | { input: string, output: string }>`
 - **Required:** No
 
-Custom TypeScript type mappings for GraphQL scalars. By default, custom scalars (beyond the built-in `String`, `Int`, `Float`, `Boolean`, `ID`) are typed as `string`.
+Custom TypeScript type mappings for GraphQL scalars used by `gazania generate`. By default, custom scalars (beyond the built-in `String`, `Int`, `Float`, `Boolean`, `ID`) are typed as `unknown`.
+
+::: tip With `.graphqls` schemas, override scalars in TypeScript
+This option only affects generated `.ts` files. For the `.graphqls` content mapper, set the same mappings on the schema type instead — `createGazania<Schema<{ DateTime: string }>>()` — which also allows real imported types and per-schema isolation. See [Schema Files](/guides/schema-files#custom-scalars).
+:::
 
 #### Simple mapping
 

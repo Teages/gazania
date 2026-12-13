@@ -5,19 +5,19 @@
 ::: code-group
 
 ```sh [npm]
-npm install gazania
+npm install gazania graphql
 ```
 
 ```sh [pnpm]
-pnpm install gazania
+pnpm add gazania graphql
 ```
 
 ```sh [yarn]
-yarn add gazania
+yarn add gazania graphql
 ```
 
 ```sh [bun]
-bun install gazania
+bun add gazania graphql
 ```
 
 :::
@@ -26,48 +26,73 @@ bun install gazania
 
 - **Node.js** >= 22.12.0
 - **GraphQL** ^16.13.2 or ^17.0.0 (`graphql` peer dependency)
-- **TypeScript** ^5.0, ^6.0, or >= 7.1
+- **TypeScript** >= 7.1 (recommended for `.graphqls` schema files and persisted-query extraction), or ^5.0 / ^6.0 with `gazania generate`
 
-The core builder and codegen work on TypeScript ^5.0, ^6.0, and >= 7.1. Two features need the TypeScript 7.1 native compiler:
+Two features use the TypeScript 7.1 native compiler:
 
-- **Persisted-query extraction** — the `gazania extract` CLI and the `gazania/extract` API.
-- **`.graphqls` schema files** — typing a schema in place through Gazania's content mapper.
+- **`.graphqls` schema files (recommended)** — typing GraphQL SDL files in place through Gazania's content mapper. Requires the project's TypeScript compiler and editor TS server to be `>= 7.1`.
+- **Persisted-query extraction** — `gazania extract` and `gazania/extract`. Loads `typescript/sync`, or falls back to `@typescript/native/sync` when your project stays on TypeScript 6.x with `@typescript/native` >= 7.1 installed alongside it.
 
-Both load the native sync client API from `typescript/sync`. If your project stays on TypeScript 6.x, install `@typescript/native` >= 7.1 next to it instead: Gazania falls back to `@typescript/native/sync` and runs the native compiler alongside your TypeScript 6 toolchain.
+## Set up `.graphqls` schema loading (recommended)
 
-## Generate schema types
+On TypeScript >= 7.1, no schema codegen or `gazania.config.ts` is needed.
 
-Gazania needs TypeScript types generated from your GraphQL schema. Use the CLI:
+### 1. Register the content mapper in `tsconfig.json`
+
+```json
+{
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true
+  },
+  "include": ["src"],
+  "contentMappers": [
+    { "package": "gazania", "extensions": [".graphqls"] }
+  ]
+}
+```
+
+Because content mappers run an external process:
+
+- Pass `--runExternalCode` when running `tsc` from the command line (e.g. `tsc --noEmit --runExternalCode`).
+- In VS Code, trust the workspace and allow content mappers when prompted, using TypeScript >= 7.1.
+
+### 2. Add or fetch your `.graphqls` schema
+
+Put your GraphQL SDL in `src/schema.graphqls`, or pull it from a running endpoint with `gazania fetch`:
 
 ```sh
-npx gazania generate --schema https://api.example.com/graphql --output src/schema.ts
+npx gazania fetch https://api.example.com/graphql -o src/schema.graphqls
 ```
 
-Or from a local schema file:
-
-```sh
-npx gazania generate --schema schema.graphql --output src/schema.ts
-```
-
-This writes a TypeScript file with all the type definitions from your schema. See [Workflows](/get-started/workflows) for more on schema generation and configuration.
-
-::: warning Do not commit the generated schema file
-Add the output file to `.gitignore`. The format of generated schema files is **not** a stability guarantee — it may change in any Gazania release without a major version bump. Regenerate as part of your build or CI pipeline.
-
-```
-# .gitignore
-src/schema.ts
-```
+::: tip Commit `.graphqls` files to git
+A `.graphqls` file is standard GraphQL SDL — committing it gives you offline type checking, deterministic CI builds, and clean schema diffs in PRs.
 :::
 
-## Basic setup
+### 3. Create a shared typed builder
 
-The generated schema file registers itself via module augmentation. After generating types, use the schema URL with `createGazania`:
+Import `Schema` directly from your `.graphqls` file and export a shared builder instance (for example from `src/gazania.ts`):
 
 ```ts
+import type { Schema } from './schema.graphqls'
 import { createGazania } from 'gazania'
 
-const gazania = createGazania('https://api.example.com/graphql')
+export const gazania = createGazania<Schema>()
+```
+
+Need custom scalar mappings? Pass them directly as a type argument on `Schema` — no config file needed:
+
+```ts
+import type { Decimal } from 'decimal.js'
+import type { Schema } from './schema.graphqls'
+import { createGazania } from 'gazania'
+
+export const gazania = createGazania<Schema<{
+  DateTime: string
+  Money: { input: string | number, output: Decimal }
+}>>()
 ```
 
 The `gazania` object gives you typed builders for GraphQL operations:
@@ -77,19 +102,49 @@ The `gazania` object gives you typed builders for GraphQL operations:
 - `gazania.subscription()`: subscriptions
 - `gazania.fragment()`: named fragments
 - `gazania.partial()`: reusable selection partials
+- `gazania.section()`: unmasked reusable selection sections
 - `gazania.enum()`: typed enum values
 
-### Passing schema types directly
+See [Schema Files](/guides/schema-files) for diagnostics, custom extensions, and limitations.
 
-If you prefer not to use named schema registration, you can pass the schema type directly:
+## Alternative: TypeScript 5/6 or pre-generated types
+
+If your project runs TypeScript 5.x or 6.x (or you prefer pre-generated files for a very large schema), generate a TypeScript schema file with `gazania generate`:
+
+```sh
+npx gazania generate --schema https://api.example.com/graphql --output src/schema.ts
+```
+
+Or from a local file:
+
+```sh
+npx gazania generate --schema schema.graphql --output src/schema.ts
+```
+
+Then either pass the generated `Schema` type directly:
 
 ```ts
 import type { Schema } from './schema'
 import { createGazania } from 'gazania'
 
-const gazania = createGazania({} as Schema)
+export const gazania = createGazania<Schema>()
 ```
 
-### Skipping generation entirely
+Or, when generated from a URL, reference it via its registered URL:
 
-On TypeScript 7.1+, schema types can also be produced on the fly from a `.graphqls` file, skipping the generate step. See [Schema Files](/guides/schema-files).
+```ts
+import { createGazania } from 'gazania'
+
+export const gazania = createGazania('https://api.example.com/graphql')
+```
+
+::: warning Do not commit generated `.ts` schema files
+Add generated `.ts` output files to `.gitignore`. Unlike standard `.graphqls` SDL files, the internal format of generated `.ts` files is **not** a stability guarantee and may change in any Gazania release. Regenerate them in your build or CI pipeline.
+
+```
+# .gitignore
+src/schema.ts
+```
+:::
+
+See [Workflows](/get-started/workflows) for `gazania.config.ts` and programmatic codegen details.
