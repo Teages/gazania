@@ -328,9 +328,13 @@ export const badNull = gazania.query('BadNull').select($ => $.select([{
   })
 
   it('enforces @oneOf single non-null field constraint on input objects', () => {
-    const schema = `input UserByInput @oneOf {
+    const schema = `scalar JSON
+
+input UserByInput @oneOf {
   id: ID
   email: String
+  meta: JSON
+  tags: [String]
 }
 
 type Query {
@@ -349,6 +353,12 @@ export const byId = gazania.query('ById').select($ => $.select([{
 export const byEmail = gazania.query('ByEmail').select($ => $.select([{
   user: $ => $.args({ by: { email: 'a@example.com' } }),
 }]))
+export const byMeta = gazania.query('ByMeta').select($ => $.select([{
+  user: $ => $.args({ by: { meta: { nested: 1 } } }),
+}]))
+export const byTags = gazania.query('ByTags').select($ => $.select([{
+  user: $ => $.args({ by: { tags: ['a', null] } }),
+}]))
 export const byVar = gazania.query('ByVar').vars({ id: 'ID!' }).select(($, v) => $.select([{
   user: $ => $.args({ by: { id: v.id } }),
 }]))
@@ -360,6 +370,9 @@ export const byVar = gazania.query('ByVar').vars({ id: 'ID!' }).select(($, v) =>
       '{}',
       '{ id: "1", email: "a@example.com" }',
       '{ id: null }',
+      '{ meta: null }',
+      '{ meta: undefined }',
+      '{ tags: null }',
     ]) {
       const invalidFixture = createFixture({
         'schema.graphqls': schema,

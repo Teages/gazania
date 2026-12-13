@@ -249,7 +249,7 @@ type NonNullInput<T extends Input<any, any>>
 
 // Build an exclusive single-key union for GraphQL @oneOf input objects
 type OneOfRecord<T extends Record<string, any>> = {
-  [K in keyof T]: FlatRecord<{ [P in K]: T[K] } & { [P in Exclude<keyof T, K>]?: never }>
+  [K in keyof T]: FlatRecord<{ [P in K]: NonNullable<T[K]> } & { [P in Exclude<keyof T, K>]?: never }>
 }[keyof T]
 
 // Resolve the scalar/input-object direct value (no array, no null wrapper)
